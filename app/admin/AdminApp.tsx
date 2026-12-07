@@ -206,7 +206,8 @@ export function AdminApp({ initial, blob }: { initial: SiteContent; blob: boolea
     } else if (res?.status === 401) {
       setStatus({ kind: "err", msg: "Session expired. Reload and sign in again (your edits are still on screen)." });
     } else {
-      setStatus({ kind: "err", msg: "Save failed. Try again." });
+      const j = (await res?.json().catch(() => null)) as { error?: string } | null;
+      setStatus({ kind: "err", msg: `Save failed: ${j?.error ?? "no response from server"}` });
     }
     setSaving(false);
   }
