@@ -1,4 +1,6 @@
-import { experience } from "@/lib/content";
+"use client";
+
+import { useContent } from "@/lib/contentContext";
 import { WindowFrame } from "./WindowFrame";
 
 /**
@@ -15,6 +17,7 @@ const TRACK_ROWS = ["V2", "V1", "A1"] as const;
 const COLORS = ["#3fb6c9", "#7a6cff", "#4dffb0"];
 
 export function ExperienceWindow({ className = "", vertical = false }: { className?: string; vertical?: boolean }) {
+  const { experience } = useContent();
   return (
     <WindowFrame
       id="experience"

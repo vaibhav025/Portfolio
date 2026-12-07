@@ -80,6 +80,9 @@ export type Edit = {
   featured?: boolean;
   /** two-stop "grade" used by the animated placeholder until a video/poster is dropped in */
   grade: [string, string];
+  /** direct video / poster URL (set from /admin); falls back to files in /public */
+  video?: string;
+  poster?: string;
 };
 
 /**
@@ -166,11 +169,28 @@ export const contact = {
 };
 
 /** current positions, shown one by one in the "Now Playing" section */
-export const nowRoles = [
+export type NowRole = { org: string; role: string; grade: [string, string] };
+
+export const nowRoles: NowRole[] = [
   { org: "ACM", role: "Social Media Lead", grade: ["#ff4d1f", "#2a0d06"] },
   { org: "CyberSecurity Club", role: "Social Media Lead", grade: ["#4dffb0", "#04140d"] },
   { org: "TechSpace", role: "Executive", grade: ["#7a6cff", "#0b0920"] },
-] as const;
+];
+
+/** everything editable from /admin. Stored as one JSON document. */
+export type SiteContent = {
+  profile: typeof profile;
+  about: typeof about;
+  experience: Clip[];
+  origin: typeof origin;
+  edits: Edit[];
+  work: typeof work;
+  renderLog: { tag: string; text: string }[];
+  contact: typeof contact;
+  nowRoles: NowRole[];
+};
+
+export const defaultContent: SiteContent = { profile, about, experience, origin, edits, work, renderLog, contact, nowRoles };
 
 export const nav = [
   { label: "Home", scene: "intro" },

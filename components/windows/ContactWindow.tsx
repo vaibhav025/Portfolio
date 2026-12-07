@@ -1,9 +1,12 @@
-import { about, contact } from "@/lib/content";
+"use client";
+
+import { useContent } from "@/lib/contentContext";
 import { IconArrowUpRight } from "@/components/ui/icons";
 import { WindowFrame } from "./WindowFrame";
 
 /** Mail compose window. Every field is a real, working link. */
 export function ContactWindow({ className = "" }: { className?: string }) {
+  const { about, contact } = useContent();
   return (
     <WindowFrame id="contact" title="New Message" meta="Draft" className={`win-mail ${className}`}>
       <div className="mail">

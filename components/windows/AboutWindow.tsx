@@ -1,7 +1,10 @@
-import { about } from "@/lib/content";
+"use client";
+
+import { useContent } from "@/lib/contentContext";
 import { WindowFrame } from "./WindowFrame";
 
 export function AboutWindow({ className = "" }: { className?: string }) {
+  const { about } = useContent();
   return (
     <WindowFrame id="about" title="Notes — about.txt" meta="REV 02" className={`win-about ${className}`}>
       <div className="about-grid">

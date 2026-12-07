@@ -1,8 +1,11 @@
-import { renderLog } from "@/lib/content";
+"use client";
+
+import { useContent } from "@/lib/contentContext";
 import { WindowFrame } from "./WindowFrame";
 
 /** "Technologist" easter egg: the toolkit printed as a render log. Lines are typed by scroll. */
 export function TerminalWindow({ className = "" }: { className?: string }) {
+  const { renderLog } = useContent();
   return (
     <WindowFrame id="terminal" title="render — vaibhav@suite" meta="zsh" className={`win-term ${className}`}>
       <h2 id="terminal-heading" className="sr-only">

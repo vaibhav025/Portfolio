@@ -1,6 +1,6 @@
 "use client";
 
-import { profile } from "@/lib/content";
+import { useContent } from "@/lib/contentContext";
 import { BuddyScreen } from "./BuddyScreen";
 import { IconArrowUpRight, IconPlay } from "./icons";
 
@@ -13,6 +13,7 @@ type Props = {
 
 /** First screen: name, role, and a Play button that opens the laptop (scrolling opens it too). */
 export function Hero({ opened, onPlay, cssLaptop }: Props) {
+  const { profile } = useContent();
   return (
     <section className="hero" data-pose="hero" aria-labelledby="hero-heading">
       <div className="hero-copy">

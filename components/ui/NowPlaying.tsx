@@ -1,18 +1,19 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { nowRoles } from "@/lib/content";
+import { useContent } from "@/lib/contentContext";
 import { toTimecode } from "@/lib/timeline";
 
 /* ---------- tweakables ---------- */
 const RADIUS = 520; // px, radius of the 3D card cylinder
-const STEP = 360 / nowRoles.length; // degrees between cards
 
 /**
  * "Now Playing": the current positions as cinematic 3D title cards on a
  * rotating cylinder. Pinned while you scroll; each role takes the front in turn.
  */
 export function NowPlaying() {
+  const { nowRoles } = useContent();
+  const STEP = 360 / Math.max(1, nowRoles.length); // degrees between cards
   const root = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -31,7 +32,7 @@ export function NowPlaying() {
       const p = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - innerHeight)));
       // hold each card for a beat, then rotate to the next
       const n = nowRoles.length;
-      const x = p * (n - 1);
+      const x = p * Math.max(0, n - 1);
       const i = Math.floor(x);
       const f = Math.min(1, Math.max(0, (x - i - 0.3) / 0.4));
       const v = i + f * f * (3 - 2 * f);
@@ -58,7 +59,7 @@ export function NowPlaying() {
       removeEventListener("resize", onScroll);
       cancelAnimationFrame(raf);
     };
-  }, []);
+  }, [nowRoles, STEP]);
 
   return (
     <section ref={root} id="now" className="now" data-pose="now" data-scene="experience" aria-labelledby="now-heading">

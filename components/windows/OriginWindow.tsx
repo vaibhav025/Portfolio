@@ -1,8 +1,11 @@
-import { origin } from "@/lib/content";
+"use client";
+
+import { useContent } from "@/lib/contentContext";
 import { WindowFrame } from "./WindowFrame";
 
 /** Memories: a contact sheet. One real photo, the rest are typographic frames. */
 export function OriginWindow({ className = "" }: { className?: string }) {
+  const { origin } = useContent();
   return (
     <WindowFrame id="origin" title="Memories — The Origin" meta={origin.years} className={`win-origin ${className}`}>
       <div className="origin-grid">
@@ -28,7 +31,7 @@ export function OriginWindow({ className = "" }: { className?: string }) {
               <svg viewBox="0 0 100 100" className="reel-spin">
                 <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" strokeWidth="3" />
                 {[0, 60, 120, 180, 240, 300].map((a) => (
-                  <circle key={a} cx={50 + 26 * Math.cos((a * Math.PI) / 180)} cy={50 + 26 * Math.sin((a * Math.PI) / 180)} r="9" fill="currentColor" />
+                  <circle key={a} cx={(50 + 26 * Math.cos((a * Math.PI) / 180)).toFixed(2)} cy={(50 + 26 * Math.sin((a * Math.PI) / 180)).toFixed(2)} r="9" fill="currentColor" />
                 ))}
                 <circle cx="50" cy="50" r="6" fill="currentColor" />
               </svg>

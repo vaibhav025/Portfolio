@@ -43,6 +43,16 @@ public/posters/fest-team-reveal.jpg    # or .webp / .png / .avif
 - **How it's detected:** the site reads `/public/videos` and `/public/posters` at build time. Restart `npm run dev`, or redeploy, after adding files. If an edit has no file, it shows its animated colour-graded placeholder.
 - **"Watch Edit":** always opens the original Instagram reel. Reels aren't embedded, because Instagram doesn't allow reliable embedding.
 
+## Admin page (`/admin`)
+
+Edit everything without touching code: current positions, edits (video links / uploads, thumbnails, tools, links), about, experience, origin, contact. "Save & publish" updates the live site instantly.
+
+1. Set `ADMIN_PASSWORD` (8+ chars) in the environment. Optional: `ADMIN_SECRET` (random string that signs the login cookie).
+2. **Vercel:** Storage tab -> create a **Blob** store and connect it to the project. This sets `BLOB_READ_WRITE_TOKEN`, which stores the content JSON and uploaded videos/images. Add `ADMIN_PASSWORD`, then redeploy.
+3. **Local:** `ADMIN_PASSWORD=yourpass npm run dev`, open `/admin`. Without a Blob token, content saves to `.data/content.json` and uploads go to `public/uploads/` (both git-ignored).
+
+Until you save once, the site uses the defaults in `lib/content.ts`. The admin is not linked from the site and is `noindex`.
+
 ## Edit content and tune motion
 
 | What | Where |

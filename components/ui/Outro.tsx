@@ -1,8 +1,11 @@
-import { contact } from "@/lib/content";
+"use client";
+
+import { useContent } from "@/lib/contentContext";
 import { IconRewind } from "./icons";
 
 /** Closing card: "Thank you", back-to-top and a tiny socials footer. The laptop closes here. */
 export function Outro() {
+  const { contact } = useContent();
   return (
     <section className="outro" data-pose="outro" aria-labelledby="outro-heading">
       <p className="eyebrow">End of sequence</p>

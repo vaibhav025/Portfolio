@@ -1,17 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { edits, work } from "@/lib/content";
+import { useContent } from "@/lib/contentContext";
 import { store, useStore } from "@/lib/store";
 import { toTimecode } from "@/lib/timeline";
 import { IconArrowUpRight, IconPause, IconPlay, IconStepBack, IconStepFwd } from "@/components/ui/icons";
 import { EditMedia } from "./EditMedia";
 import { WindowFrame } from "./WindowFrame";
 
-/** number of items in the strip: every edit + the "View all" card */
-export const WORK_ITEMS = edits.length + 1;
-
 export function WorkWindow({ className = "" }: { className?: string }) {
+  const { edits, work } = useContent();
+  /** number of items in the strip: every edit + the "View all" card */
+  const WORK_ITEMS = edits.length + 1;
   const index = useStore((s) => s.workIndex);
   const [hover, setHover] = useState<number | null>(null);
   const [playing, setPlaying] = useState(true);

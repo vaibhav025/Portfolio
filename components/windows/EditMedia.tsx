@@ -13,8 +13,8 @@ import { useMedia } from "@/lib/mediaContext";
  */
 export function EditMedia({ edit, playing, large = false }: { edit: Edit; playing: boolean; large?: boolean }) {
   const { videos, posters } = useMedia();
-  const videoSrc = videos[edit.slug];
-  const posterSrc = posters[edit.slug];
+  const videoSrc = edit.video || videos[edit.slug];
+  const posterSrc = edit.poster || posters[edit.slug];
   const videoRef = useRef<HTMLVideoElement>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);

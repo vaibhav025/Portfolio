@@ -15,6 +15,8 @@ import { Hud } from "@/components/ui/Hud";
 import { NowPlaying } from "@/components/ui/NowPlaying";
 import { Outro } from "@/components/ui/Outro";
 import { Overlays } from "@/components/ui/Overlays";
+import { ContentProvider } from "@/lib/contentContext";
+import type { SiteContent } from "@/lib/content";
 import { MediaProvider, type MediaManifest } from "@/lib/mediaContext";
 import { store } from "@/lib/store";
 
@@ -45,7 +47,7 @@ const subscribe = (cb: () => void) => {
 };
 const getMode = () => (matchMedia(QUERY).matches && hasWebGL() ? "3d" : "lite");
 
-export default function Site({ media }: { media: MediaManifest }) {
+export default function Site({ media, content }: { media: MediaManifest; content: SiteContent }) {
   const mode = useSyncExternalStore(subscribe, getMode, () => "pending" as const);
   const root = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState(false);
@@ -158,6 +160,7 @@ export default function Site({ media }: { media: MediaManifest }) {
   const onSceneReady = useCallback(() => setSceneReady(true), []);
 
   return (
+    <ContentProvider value={content}>
     <MediaProvider value={media}>
       <div className={`site is-${mode}`} ref={root} id="top">
         {mode === "3d" ? (
@@ -198,5 +201,6 @@ export default function Site({ media }: { media: MediaManifest }) {
         <Overlays />
       </div>
     </MediaProvider>
+    </ContentProvider>
   );
 }
