@@ -13,7 +13,8 @@ import { defaultContent, type SiteContent } from "./content";
 const BLOB_KEY = "site/content.json";
 const LOCAL_FILE = path.join(process.cwd(), ".data", "content.json");
 
-export const usingBlob = () => !!process.env.BLOB_READ_WRITE_TOKEN;
+/** classic token, or a newer store that authenticates by BLOB_STORE_ID + Vercel OIDC */
+export const usingBlob = () => !!process.env.BLOB_READ_WRITE_TOKEN || (!!process.env.BLOB_STORE_ID && !!process.env.VERCEL);
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const str = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
