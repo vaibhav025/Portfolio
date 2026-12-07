@@ -37,3 +37,16 @@ export const IconRewind = (p: P) => (
     <path d="M11.5 6v12L3 12zM21 6v12l-8.5-6z" fill="currentColor" />
   </svg>
 );
+
+export const IconSound = (p: P) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" {...base} {...p}>
+    <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />
+    <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11" />
+  </svg>
+);
+export const IconMute = (p: P) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" {...base} {...p}>
+    <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />
+    <path d="M16 9.5l5 5M21 9.5l-5 5" />
+  </svg>
+);

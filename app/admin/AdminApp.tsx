@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Edit, NowRole, SiteContent } from "@/lib/content";
+import type { ResumeEntry, ResumeGroup } from "@/lib/resume";
 
-type Section = "now" | "edits" | "about" | "experience" | "origin" | "contact" | "extras";
+type Section = "now" | "edits" | "about" | "experience" | "origin" | "contact" | "extras" | "resume" | "settings";
 const SECTIONS: { id: Section; label: string; hint: string }[] = [
   { id: "now", label: "Current positions", hint: "Cards in “Now Playing”" },
   { id: "edits", label: "Edits / Work", hint: "Videos, links, thumbnails" },
@@ -12,6 +13,8 @@ const SECTIONS: { id: Section; label: string; hint: string }[] = [
   { id: "origin", label: "The Origin", hint: "School story + 4 frames" },
   { id: "contact", label: "Contact", hint: "Email, phone, socials" },
   { id: "extras", label: "Work extras", hint: "Tagline, Drive link, tools log" },
+  { id: "resume", label: "Résumé", hint: "Full resume + PDF" },
+  { id: "settings", label: "Site settings", hint: "Preloader on / off" },
 ];
 
 /* ---------- small field components ---------- */
@@ -162,6 +165,84 @@ function MediaField({
         <input ref={file} type="file" accept={accept} hidden onChange={(e) => pick(e.target.files?.[0])} />
       </div>
       {err ? <small className="adm-err">{err}</small> : hint ? <small>{hint}</small> : null}
+    </div>
+  );
+}
+
+/** one bullet per line. Controlled (no local copy), so it stays right when rows move. */
+function Lines({ label, value, onChange }: { label: string; value: string[]; onChange: (v: string[]) => void }) {
+  return (
+    <label className="adm-field">
+      <span>{label}</span>
+      <textarea rows={Math.max(2, value.length + 1)} value={value.join("\n")} placeholder="One per line" onChange={(e) => onChange(e.target.value.split("\n"))} />
+    </label>
+  );
+}
+
+/** Pick which part of the video previews on the site: scrub, then mark start / end. */
+function ClipPicker({
+  src,
+  start,
+  end,
+  onChange,
+}: {
+  src: string;
+  start?: number;
+  end?: number;
+  onChange: (start: number | undefined, end: number | undefined) => void;
+}) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const t = () => Math.round((ref.current?.currentTime ?? 0) * 10) / 10;
+  const num = (v: string) => (v.trim() === "" || isNaN(Number(v)) ? undefined : Math.max(0, Number(v)));
+  const len = start !== undefined && end !== undefined ? end - start : undefined;
+
+  function playClip() {
+    const v = ref.current;
+    if (!v) return;
+    v.currentTime = start ?? 0;
+    v.play().catch(() => {});
+  }
+
+  return (
+    <div className="adm-field">
+      <span>Preview clip: which part plays on the site</span>
+      <video
+        ref={ref}
+        className="adm-preview"
+        src={src}
+        muted
+        playsInline
+        controls
+        preload="metadata"
+        onTimeUpdate={(e) => {
+          const v = e.currentTarget;
+          if (end !== undefined && !v.paused && v.currentTime >= end) v.currentTime = start ?? 0;
+        }}
+      />
+      <div className="adm-media">
+        <button type="button" className="adm-btn" onClick={() => onChange(t(), end !== undefined && end <= t() ? undefined : end)}>
+          Set start here
+        </button>
+        <button type="button" className="adm-btn" onClick={() => onChange(start, t() > (start ?? 0) ? t() : undefined)}>
+          Set end here
+        </button>
+        <button type="button" className="adm-btn" onClick={playClip}>
+          ▶ Play clip
+        </button>
+        {start !== undefined || end !== undefined ? (
+          <button type="button" className="adm-btn" onClick={() => onChange(undefined, undefined)}>
+            Reset
+          </button>
+        ) : null}
+      </div>
+      <div className="adm-media">
+        <input type="number" min="0" step="0.1" placeholder="Start (s)" value={start ?? ""} onChange={(e) => onChange(num(e.target.value), end)} />
+        <input type="number" min="0" step="0.1" placeholder="End (s)" value={end ?? ""} onChange={(e) => onChange(start, num(e.target.value))} />
+      </div>
+      <small>
+        {len !== undefined ? `Plays ${len.toFixed(1)} s on a loop. ` : ""}
+        Scrub the player, press “Set start here” then “Set end here”. Empty = whole video from the start.
+      </small>
     </div>
   );
 }
@@ -328,7 +409,19 @@ export function AdminApp({ initial, blob }: { initial: SiteContent; blob: boolea
                         onChange={(v) => edit((x) => void (x.edits[i].video = v))}
                         hint="Short, muted loop works best: 6–12 s, 1280×720, under ~10 MB."
                       />
-                      {e.video ? <video className="adm-preview" src={e.video} muted loop playsInline controls preload="metadata" /> : null}
+                      {e.video ? (
+                        <ClipPicker
+                          src={e.video}
+                          start={e.clipStart}
+                          end={e.clipEnd}
+                          onChange={(s, en) =>
+                            edit((x) => {
+                              x.edits[i].clipStart = s;
+                              x.edits[i].clipEnd = en;
+                            })
+                          }
+                        />
+                      ) : null}
                     </div>
                     <div className="adm-span">
                       <MediaField
@@ -354,6 +447,162 @@ export function AdminApp({ initial, blob }: { initial: SiteContent; blob: boolea
               <button className="adm-btn is-add" onClick={() => edit((x) => void x.edits.push(newEdit()))}>
                 + Add edit
               </button>
+            </section>
+          )}
+
+          {/* ---------------- RESUME ---------------- */}
+          {section === "resume" && (
+            <section>
+              <h2>Résumé</h2>
+              <p className="adm-lead">Shown at the end of the site and on /resume. Press Save to publish.</p>
+
+              <div className="adm-item">
+                <div className="adm-grid">
+                  <Field label="Name" value={c.resume.name} onChange={(v) => edit((x) => void (x.resume.name = v))} />
+                  <Field label="Location" value={c.resume.location} onChange={(v) => edit((x) => void (x.resume.location = v))} />
+                  <div className="adm-span">
+                    <Field label="Summary" area value={c.resume.summary} onChange={(v) => edit((x) => void (x.resume.summary = v))} />
+                  </div>
+                  <div className="adm-span">
+                    <MediaField
+                      label="PDF for the Download button"
+                      value={c.resume.pdf}
+                      blob={blob}
+                      accept="application/pdf"
+                      onChange={(v) => edit((x) => void (x.resume.pdf = v))}
+                      hint="Upload your resume PDF or paste a link. Empty hides the Download button."
+                    />
+                  </div>
+                  <div className="adm-span">
+                    <Tags label="Core competencies" value={c.resume.competencies} onChange={(v) => edit((x) => void (x.resume.competencies = v))} />
+                  </div>
+                </div>
+              </div>
+
+              <h3>Contact links</h3>
+              {c.resume.links.map((l, i) => (
+                <div className="adm-item is-slim" key={i}>
+                  <RowTools
+                    i={i}
+                    n={c.resume.links.length}
+                    move={(d) => edit((x) => move(x.resume.links, i, d))}
+                    remove={() => edit((x) => void x.resume.links.splice(i, 1))}
+                  />
+                  <div className="adm-grid">
+                    <Field label="Label" value={l.label} onChange={(v) => edit((x) => void (x.resume.links[i].label = v))} placeholder="LinkedIn" />
+                    <Field label="Link" value={l.href} onChange={(v) => edit((x) => void (x.resume.links[i].href = v))} placeholder="https://…  mailto:…  tel:…" />
+                  </div>
+                </div>
+              ))}
+              <button className="adm-btn is-add" onClick={() => edit((x) => void x.resume.links.push({ label: "", href: "" }))}>
+                + Add link
+              </button>
+
+              <h3>Experience sections</h3>
+              {c.resume.groups.map((g: ResumeGroup, gi) => (
+                <div className="adm-item" key={gi}>
+                  <RowTools
+                    i={gi}
+                    n={c.resume.groups.length}
+                    move={(d) => edit((x) => move(x.resume.groups, gi, d))}
+                    remove={() => edit((x) => void x.resume.groups.splice(gi, 1))}
+                  />
+                  <Field label="Section title" value={g.title} onChange={(v) => edit((x) => void (x.resume.groups[gi].title = v))} placeholder="Media & video production" />
+                  {g.entries.map((e: ResumeEntry, ei) => (
+                    <div className="adm-item is-slim" key={ei}>
+                      <RowTools
+                        i={ei}
+                        n={g.entries.length}
+                        move={(d) => edit((x) => move(x.resume.groups[gi].entries, ei, d))}
+                        remove={() => edit((x) => void x.resume.groups[gi].entries.splice(ei, 1))}
+                      />
+                      <div className="adm-grid">
+                        <Field label="Role" value={e.role} onChange={(v) => edit((x) => void (x.resume.groups[gi].entries[ei].role = v))} />
+                        <Field label="Organisation" value={e.org} onChange={(v) => edit((x) => void (x.resume.groups[gi].entries[ei].org = v))} />
+                        <Field label="Dates (optional)" value={e.date ?? ""} onChange={(v) => edit((x) => void (x.resume.groups[gi].entries[ei].date = v))} placeholder="2026 – Present" />
+                        <div className="adm-span">
+                          <Lines label="Bullets" value={e.bullets ?? []} onChange={(v) => edit((x) => void (x.resume.groups[gi].entries[ei].bullets = v))} />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  <button
+                    className="adm-btn is-add"
+                    onClick={() => edit((x) => void x.resume.groups[gi].entries.push({ role: "", org: "", date: "", bullets: [] }))}
+                  >
+                    + Add entry
+                  </button>
+                </div>
+              ))}
+              <button className="adm-btn is-add" onClick={() => edit((x) => void x.resume.groups.push({ title: "New section", entries: [{ role: "", org: "", date: "", bullets: [] }] }))}>
+                + Add section
+              </button>
+
+              <h3>Education</h3>
+              <div className="adm-item">
+                <div className="adm-grid">
+                  <Field label="Degree" value={c.resume.education.degree} onChange={(v) => edit((x) => void (x.resume.education.degree = v))} />
+                  <Field label="School" value={c.resume.education.school} onChange={(v) => edit((x) => void (x.resume.education.school = v))} />
+                  <Field label="Dates" value={c.resume.education.date} onChange={(v) => edit((x) => void (x.resume.education.date = v))} />
+                  <Field label="Note (CGPA etc.)" value={c.resume.education.note} onChange={(v) => edit((x) => void (x.resume.education.note = v))} />
+                </div>
+              </div>
+
+              <h3>Achievements</h3>
+              {c.resume.achievements.map((a, i) => (
+                <div className="adm-para" key={i}>
+                  <Field label={`Achievement ${i + 1}`} area value={a} onChange={(v) => edit((x) => void (x.resume.achievements[i] = v))} />
+                  <button className="adm-icon is-danger" onClick={() => edit((x) => void x.resume.achievements.splice(i, 1))} aria-label="Remove achievement">
+                    ✕
+                  </button>
+                </div>
+              ))}
+              <button className="adm-btn is-add" onClick={() => edit((x) => void x.resume.achievements.push(""))}>
+                + Add achievement
+              </button>
+
+              <h3>Projects</h3>
+              {c.resume.projects.map((p, i) => (
+                <div className="adm-item" key={i}>
+                  <RowTools
+                    i={i}
+                    n={c.resume.projects.length}
+                    move={(d) => edit((x) => move(x.resume.projects, i, d))}
+                    remove={() => edit((x) => void x.resume.projects.splice(i, 1))}
+                  />
+                  <div className="adm-grid">
+                    <Field label="Name" value={p.name} onChange={(v) => edit((x) => void (x.resume.projects[i].name = v))} />
+                    <Field label="Tagline" value={p.tag} onChange={(v) => edit((x) => void (x.resume.projects[i].tag = v))} />
+                    <div className="adm-span">
+                      <Field label="Description" area value={p.text} onChange={(v) => edit((x) => void (x.resume.projects[i].text = v))} />
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <button className="adm-btn is-add" onClick={() => edit((x) => void x.resume.projects.push({ name: "", tag: "", text: "" }))}>
+                + Add project
+              </button>
+
+              <h3>Skills</h3>
+              <div className="adm-item">
+                <Tags label="Skills" value={c.resume.skills} onChange={(v) => edit((x) => void (x.resume.skills = v))} />
+              </div>
+            </section>
+          )}
+
+          {/* ---------------- SETTINGS ---------------- */}
+          {section === "settings" && (
+            <section>
+              <h2>Site settings</h2>
+              <div className="adm-item">
+                <label className="adm-check">
+                  <input type="checkbox" checked={c.settings.preloader} onChange={(ev) => edit((x) => void (x.settings.preloader = ev.target.checked))} />
+                  Show the loading animation when the site opens
+                </label>
+                <p className="adm-note">
+                  On: film-leader countdown, edit suite, then the site flies in. Off: the site appears straight away. Press Save to apply.
+                </p>
+              </div>
             </section>
           )}
 

@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { list, put } from "@vercel/blob";
@@ -19,6 +20,7 @@ export const usingBlob = () => !!process.env.BLOB_READ_WRITE_TOKEN || (!!process
 const pad = (n: number) => String(n).padStart(2, "0");
 const str = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const strs = (v: unknown, fb: string[] = []) => (Array.isArray(v) ? v.map((x) => str(x)).filter((x) => x.trim()) : fb);
+const sec = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v * 10) / 10 : undefined);
 const grade = (v: unknown, fb: [string, string]): [string, string] =>
   Array.isArray(v) && typeof v[0] === "string" && typeof v[1] === "string" ? [v[0], v[1]] : fb;
 const slugify = (s: string) =>
@@ -27,7 +29,47 @@ const slugify = (s: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "") || "edit";
 
+/** an end before the start (or equal) is meaningless: keep only the start */
+function clipRange(start?: number, end?: number) {
+  if (start !== undefined && end !== undefined && end <= start) return { clipStart: start };
+  return { clipStart: start, clipEnd: end };
+}
+
 type Rec = Record<string, unknown>;
+
+/** Résumé: any list the admin sends is kept as sent (even empty); missing fields fall back to the defaults. */
+function sanitizeResume(r: Rec): SiteContent["resume"] {
+  const d = defaultContent.resume;
+  const list = (v: unknown) => (Array.isArray(v) ? (v as Rec[]).filter((x) => x && typeof x === "object") : null);
+  const trimmed = (v: unknown) => (Array.isArray(v) ? v.map((x) => str(x).trim()).filter(Boolean) : null);
+  const ed = (r.education && typeof r.education === "object" ? r.education : {}) as Rec;
+  const groups = list(r.groups);
+  return {
+    name: str(r.name, d.name),
+    location: str(r.location, d.location),
+    pdf: str(r.pdf, d.pdf).trim(),
+    summary: str(r.summary, d.summary),
+    links: (list(r.links) ?? d.links).map((l) => ({ label: str(l.label).trim(), href: str(l.href).trim() })).filter((l) => l.label && l.href),
+    competencies: trimmed(r.competencies) ?? d.competencies,
+    groups: groups
+      ? groups.map((g) => ({
+          title: str(g.title, "Section").trim() || "Section",
+          entries: (list(g.entries) ?? [])
+            .map((e) => ({ role: str(e.role).trim(), org: str(e.org).trim(), date: str(e.date).trim(), bullets: trimmed(e.bullets) ?? [] }))
+            .filter((e) => e.role || e.org),
+        }))
+      : d.groups,
+    education: {
+      degree: str(ed.degree, d.education.degree),
+      school: str(ed.school, d.education.school),
+      date: str(ed.date, d.education.date),
+      note: str(ed.note, d.education.note),
+    },
+    achievements: trimmed(r.achievements) ?? d.achievements,
+    projects: (list(r.projects) ?? d.projects).map((p) => ({ name: str(p.name).trim(), tag: str(p.tag).trim(), text: str(p.text).trim() })).filter((p) => p.name),
+    skills: trimmed(r.skills) ?? d.skills,
+  };
+}
 
 /** Make any stored/submitted JSON safe for the site: right shape, fixed-size lists padded. */
 export function sanitize(input: unknown): SiteContent {
@@ -70,6 +112,7 @@ export function sanitize(input: unknown): SiteContent {
       grade: grade(e.grade, ["#3fb6c9", "#08161a"]),
       video: str(e.video).trim() || undefined,
       poster: str(e.poster).trim() || undefined,
+      ...clipRange(sec(e.clipStart), sec(e.clipEnd)),
     };
   });
 
@@ -122,10 +165,14 @@ export function sanitize(input: unknown): SiteContent {
       instagram: rawIg.map((ig) => ({ handle: str((ig as Rec).handle), href: str((ig as Rec).href) })).filter((ig) => ig.handle),
     },
     nowRoles,
+    // on unless explicitly switched off
+    settings: { preloader: obj("settings").preloader !== false },
+    resume: sanitizeResume(obj("resume")),
   };
 }
 
-export async function getContent(): Promise<SiteContent> {
+/** cached per request: the layout and the page both read it */
+export const getContent = cache(async function getContent(): Promise<SiteContent> {
   try {
     if (usingBlob()) {
       const { blobs } = await list({ prefix: BLOB_KEY, limit: 1 });
@@ -137,7 +184,7 @@ export async function getContent(): Promise<SiteContent> {
   } catch {
     return defaultContent;
   }
-}
+});
 
 export async function saveContent(input: unknown): Promise<SiteContent> {
   const content = sanitize(input);

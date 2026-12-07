@@ -1,3 +1,5 @@
+import { resume as defaultResume, type ResumeData } from "./resume";
+
 /**
  * All real portfolio content lives here. Edit text and links in this file only;
  * every scene and window reads from it.
@@ -83,6 +85,9 @@ export type Edit = {
   /** direct video / poster URL (set from /admin); falls back to files in /public */
   video?: string;
   poster?: string;
+  /** which part of the video previews on the site, in seconds (set from /admin) */
+  clipStart?: number;
+  clipEnd?: number;
 };
 
 /**
@@ -188,9 +193,16 @@ export type SiteContent = {
   renderLog: { tag: string; text: string }[];
   contact: typeof contact;
   nowRoles: NowRole[];
+  /** site-wide switches */
+  settings: { preloader: boolean };
+  resume: ResumeData;
 };
 
-export const defaultContent: SiteContent = { profile, about, experience, origin, edits, work, renderLog, contact, nowRoles };
+export const settings = { preloader: true };
+
+export type { ResumeData };
+
+export const defaultContent: SiteContent = { profile, about, experience, origin, edits, work, renderLog, contact, nowRoles, settings, resume: defaultResume };
 
 export const nav = [
   { label: "Home", scene: "intro" },
@@ -198,4 +210,5 @@ export const nav = [
   { label: "Experience", scene: "experience" },
   { label: "Work", scene: "work" },
   { label: "Contact", scene: "contact" },
+  { label: "Resume", scene: "resume" },
 ] as const;

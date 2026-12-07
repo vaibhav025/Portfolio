@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/auth";
 import { usingBlob } from "@/lib/contentStore";
 
-const ALLOWED = ["video/mp4", "video/webm", "image/jpeg", "image/png", "image/webp", "image/avif"];
+const ALLOWED = ["video/mp4", "video/webm", "image/jpeg", "image/png", "image/webp", "image/avif", "application/pdf"];
 
 export async function POST(req: Request) {
   if (!(await isAdmin())) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

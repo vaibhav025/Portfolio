@@ -21,9 +21,12 @@ export function Hero({ opened, onPlay, cssLaptop }: Props) {
           <span className="rec-dot" aria-hidden="true" /> Portfolio · {profile.location}, IN
         </p>
         <h1 id="hero-heading" className="hero-name">
-          {profile.first.charAt(0) + profile.first.slice(1).toLowerCase()}
-          <br />
-          {profile.last.charAt(0) + profile.last.slice(1).toLowerCase()}
+          <span className="hl">
+            <span>{profile.first.charAt(0) + profile.first.slice(1).toLowerCase()}</span>
+          </span>
+          <span className="hl">
+            <span style={{ ["--d" as string]: "0.14s" }}>{profile.last.charAt(0) + profile.last.slice(1).toLowerCase()}</span>
+          </span>
         </h1>
         <p className="hero-role">{profile.role}</p>
         <div className="hero-actions">

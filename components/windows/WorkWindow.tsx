@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useContent } from "@/lib/contentContext";
 import { store, useStore } from "@/lib/store";
 import { toTimecode } from "@/lib/timeline";
-import { IconArrowUpRight, IconPause, IconPlay, IconStepBack, IconStepFwd } from "@/components/ui/icons";
+import { IconArrowUpRight, IconMute, IconPause, IconPlay, IconSound, IconStepBack, IconStepFwd } from "@/components/ui/icons";
 import { EditMedia } from "./EditMedia";
 import { WindowFrame } from "./WindowFrame";
 
@@ -14,7 +14,12 @@ export function WorkWindow({ className = "" }: { className?: string }) {
   const WORK_ITEMS = edits.length + 1;
   const index = useStore((s) => s.workIndex);
   const [hover, setHover] = useState<number | null>(null);
-  const [playing, setPlaying] = useState(true);
+  /** preview switched on/off (off = the titled card shows instead of the video) */
+  const [preview, setPreview] = useState(true);
+  /** paused = the video holds its current frame */
+  const [paused, setPaused] = useState(false);
+  const playing = preview && !paused;
+  const [muted, setMuted] = useState(true);
   const [inView, setInView] = useState(false);
   const monitorRef = useRef<HTMLDivElement>(null);
   // nothing plays (no rAF, no video decode) unless the monitor is actually visible
@@ -33,6 +38,30 @@ export function WorkWindow({ className = "" }: { className?: string }) {
     // scroll the strip only (scrollIntoView would also move the page)
     if (strip && card) strip.scrollTo({ left: card.offsetLeft - (strip.clientWidth - card.offsetWidth) / 2, behavior: "smooth" });
   };
+
+  // the visitor's choices stick between visits (read after mount so SSR matches)
+  useEffect(() => {
+    try {
+      /* eslint-disable react-hooks/set-state-in-effect -- localStorage is client-only; reading it during render would break hydration */
+      if (localStorage.getItem("vs-preview") === "off") setPreview(false);
+      if (localStorage.getItem("vs-sound") === "on") setMuted(false);
+      /* eslint-enable react-hooks/set-state-in-effect */
+    } catch {}
+  }, []);
+  const togglePreview = () =>
+    setPreview((p) => {
+      try {
+        localStorage.setItem("vs-preview", p ? "off" : "on");
+      } catch {}
+      return !p;
+    });
+  const toggleSound = () =>
+    setMuted((m) => {
+      try {
+        localStorage.setItem("vs-sound", m ? "on" : "off");
+      } catch {}
+      return !m;
+    });
 
   // Program-monitor timecode runs while "playing"; written straight to the DOM.
   useEffect(() => {
@@ -105,7 +134,7 @@ export function WorkWindow({ className = "" }: { className?: string }) {
           <div className="monitor-screen">
             {edits.map((e, i) => (
               <div key={e.slug} className="monitor-layer" data-on={i === active ? "" : undefined} aria-hidden={i !== active}>
-                <EditMedia edit={e} playing={live && i === active} large />
+                <EditMedia edit={e} playing={live && i === active} large muted={muted} off={!preview} />
               </div>
             ))}
             <div className="monitor-hud" aria-hidden="true">
@@ -143,11 +172,11 @@ export function WorkWindow({ className = "" }: { className?: string }) {
               <button
                 type="button"
                 className="t-btn is-main"
-                onClick={() => setPlaying((p) => !p)}
-                aria-label={playing ? "Pause preview" : "Play preview"}
-               
+                onClick={() => setPaused((p) => !p)}
+                disabled={!preview}
+                aria-label={paused ? "Resume preview" : "Pause preview"}
               >
-                {playing ? <IconPause /> : <IconPlay />}
+                {paused || !preview ? <IconPlay /> : <IconPause />}
               </button>
               <button type="button" className="t-btn" onClick={() => go(index + 1)} aria-label="Next edit">
                 <IconStepFwd />
@@ -163,6 +192,14 @@ export function WorkWindow({ className = "" }: { className?: string }) {
                 <IconPlay className="watch-ico" /> Watch Edit
                 <span className="sr-only">: {edit.title} (opens Instagram)</span>
               </a>
+            </div>
+            <div className="transport-opts">
+              <button type="button" className="t-chip" aria-pressed={preview} onClick={togglePreview}>
+                <IconPlay /> Preview {preview ? "on" : "off"}
+              </button>
+              <button type="button" className="t-chip" aria-pressed={!muted} onClick={toggleSound} disabled={!preview}>
+                {muted ? <IconMute /> : <IconSound />} Sound {muted ? "off" : "on"}
+              </button>
             </div>
           </div>
         </div>
@@ -180,7 +217,7 @@ export function WorkWindow({ className = "" }: { className?: string }) {
                 onMouseLeave={() => setHover(null)}
               >
                 <button type="button" className="flow-hit" onClick={() => go(i)} aria-label={`Preview ${e.title}`}>
-                  <EditMedia edit={e} playing={hover === i && i !== active} />
+                  <EditMedia edit={e} playing={preview && hover === i && i !== active} off={!preview} />
                 </button>
                 <div className="flow-meta">
                   <span className="flow-num">C{e.num}</span>

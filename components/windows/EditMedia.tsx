@@ -11,7 +11,20 @@ import { useMedia } from "@/lib/mediaContext";
  *   3. /public/videos/<slug>.(mp4|webm) if it exists: muted, looping, loaded on first play
  * Which files exist is read from /public at build time (lib/media.ts).
  */
-export function EditMedia({ edit, playing, large = false }: { edit: Edit; playing: boolean; large?: boolean }) {
+export function EditMedia({
+  edit,
+  playing,
+  large = false,
+  muted = true,
+  off = false,
+}: {
+  edit: Edit;
+  playing: boolean;
+  large?: boolean;
+  muted?: boolean;
+  /** preview switched off: hide video + poster so the titled card shows */
+  off?: boolean;
+}) {
   const { videos, posters } = useMedia();
   const videoSrc = edit.video || videos[edit.slug];
   const posterSrc = edit.poster || posters[edit.slug];
@@ -19,6 +32,9 @@ export function EditMedia({ edit, playing, large = false }: { edit: Edit; playin
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [armed, setArmed] = useState(false);
+  const start = edit.clipStart ?? 0;
+  const end = edit.clipEnd;
+  const clipped = edit.clipStart !== undefined || end !== undefined;
 
   // only attach the video the first time it is asked to play (derived state, no effect)
   if (playing && !armed && videoSrc) setArmed(true);
@@ -26,13 +42,20 @@ export function EditMedia({ edit, playing, large = false }: { edit: Edit; playin
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    if (playing) v.play().catch(() => {});
-    else v.pause();
-  }, [playing, armed]);
+    if (playing) {
+      if (clipped && (v.currentTime < start || (end !== undefined && v.currentTime >= end))) v.currentTime = start;
+      v.play().catch(() => {});
+    } else v.pause();
+  }, [playing, armed, clipped, start, end]);
+
+  // sound is the visitor's choice (browsers only allow it after a click, which the toggle is)
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.muted = muted;
+  }, [muted, armed]);
 
   return (
     <div
-      className={`media ${large ? "is-large" : ""} ${playing ? "is-playing" : ""}`}
+      className={`media ${large ? "is-large" : ""} ${playing ? "is-playing" : ""} ${off ? "is-off" : ""}`}
       style={{ ["--g1" as string]: edit.grade[0], ["--g2" as string]: edit.grade[1] }}
     >
       <div className="media-ph" aria-hidden="true">
@@ -49,11 +72,24 @@ export function EditMedia({ edit, playing, large = false }: { edit: Edit; playin
         <video
           ref={videoRef}
           className="media-video"
-          src={videoSrc}
+          src={clipped && videoSrc ? `${videoSrc.split("#")[0]}#t=${start}${end !== undefined ? `,${end}` : ""}` : videoSrc}
           poster={posterSrc}
-          muted
-          loop
+          muted={muted}
+          loop={!clipped}
           playsInline
+          onLoadedMetadata={(e) => {
+            if (clipped) e.currentTarget.currentTime = start;
+          }}
+          onTimeUpdate={(e) => {
+            const v = e.currentTarget;
+            // loop just the chosen part of the video
+            if (clipped && end !== undefined && v.currentTime >= end - 0.2) v.currentTime = start;
+          }}
+          onEnded={(e) => {
+            if (!clipped) return;
+            e.currentTarget.currentTime = start;
+            e.currentTarget.play().catch(() => {});
+          }}
           preload="metadata"
           data-on={ready ? "" : undefined}
           onCanPlay={() => setReady(true)}

@@ -6,6 +6,7 @@ import { sceneState } from "@/components/scene/sceneState";
 import { measureAnchors, poseAt } from "@/components/scene/path";
 import { AboutWindow } from "@/components/windows/AboutWindow";
 import { ContactWindow } from "@/components/windows/ContactWindow";
+import { ResumeWindow } from "@/components/windows/ResumeWindow";
 import { ExperienceWindow } from "@/components/windows/ExperienceWindow";
 import { OriginWindow } from "@/components/windows/OriginWindow";
 import { TerminalWindow } from "@/components/windows/TerminalWindow";
@@ -14,6 +15,7 @@ import { Hero } from "@/components/ui/Hero";
 import { Hud } from "@/components/ui/Hud";
 import { NowPlaying } from "@/components/ui/NowPlaying";
 import { Outro } from "@/components/ui/Outro";
+import { Preloader } from "@/components/ui/Preloader";
 import { Overlays } from "@/components/ui/Overlays";
 import { ContentProvider } from "@/lib/contentContext";
 import type { SiteContent } from "@/lib/content";
@@ -169,6 +171,7 @@ export default function Site({ media, content }: { media: MediaManifest; content
           </div>
         ) : null}
 
+        <Preloader />
         <Hud />
         <main>
           <div data-scene="intro">
@@ -193,6 +196,9 @@ export default function Site({ media, content }: { media: MediaManifest; content
           </div>
           <div className="sec side-right reveal" data-pose="contact" data-scene="contact">
             <ContactWindow />
+          </div>
+          <div className="sec sec-resume reveal" data-pose="now" data-scene="resume">
+            <ResumeWindow />
           </div>
           <div className="reveal" data-scene="contact">
             <Outro />
