@@ -1,6 +1,11 @@
 .adm,
 .adm-center {
   min-height: 100vh;
+  min-height: 100dvh;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  touch-action: manipulation;
+  overflow-wrap: anywhere;
   background: var(--color-void);
   color: var(--color-bone);
   font-size: 15px;
@@ -9,7 +14,7 @@
 .adm-center {
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
 }
 .adm-card {
   width: min(420px, 100%);
@@ -257,15 +262,16 @@
 }
 .adm-media {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .adm-media input:not([hidden]) {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
 }
 .adm-preview {
   width: 100%;
-  max-width: 420px;
+  max-width: min(420px, 100%);
   aspect-ratio: 16 / 9;
   object-fit: cover;
   background: #000;
@@ -344,28 +350,148 @@
   color: var(--color-accent);
 }
 
+/* ---------- tablets / phones ---------- */
 @media (max-width: 860px) {
   .adm-body {
-    grid-template-columns: 1fr;
-    padding: 16px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 14px max(14px, env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
   }
+  /* section picker: one swipeable row of chips */
   .adm-nav {
     position: static;
     grid-auto-flow: column;
     grid-auto-columns: max-content;
+    gap: 8px;
+    margin: 0 -14px;
+    padding: 2px 14px 8px;
     overflow-x: auto;
-    padding-bottom: 4px;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
   }
-  .adm-nav button small {
-    display: none;
+  .adm-nav::-webkit-scrollbar { display: none; }
+  .adm-nav button {
+    scroll-snap-align: start;
+    white-space: nowrap;
+    min-height: 44px;
+    padding: 10px 14px;
+    border-color: var(--color-line);
+    border-radius: 999px;
   }
-  .adm-grid {
-    grid-template-columns: 1fr;
-  }
+  .adm-nav button small { display: none; }
+  .adm-nav button.is-on { box-shadow: none; border-color: var(--color-accent); background: var(--color-accent-soft); }
+  .adm-grid { grid-template-columns: minmax(0, 1fr); }
+
+  /* top bar: compact, not sticky (the Save button floats at the bottom instead) */
   .adm-top {
-    padding: 12px 16px;
+    /* backdrop-filter would turn this bar into the containing block of the fixed Save button and pin it inside the bar */
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    position: static;
+    padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 12px max(14px, env(safe-area-inset-left));
+    gap: 10px;
   }
-  .adm-item {
-    padding-top: 52px;
+  .adm-top h1 { font-size: 19px; }
+  .adm-top-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .adm-top-actions > span { grid-column: 1 / -1; order: -1; }
+  .adm-top-actions .adm-btn { width: 100%; }
+  .adm-save-top { display: none; }
+
+  .adm-item { padding: 52px 14px 14px; }
+  .adm-rowtools { top: 10px; right: 10px; gap: 6px; }
+  .adm-icon { width: 40px; height: 40px; }
+  .adm-btn { white-space: normal; text-align: center; }
+  .adm-media > .adm-btn { flex: 1 1 auto; }
+  .adm-check { align-items: flex-start; padding: 6px 0; }
+  .adm-check input { flex: none; margin-top: 2px; }
+}
+
+/* ---------- touch screens: finger-sized controls, no zoom-on-focus ---------- */
+@media (pointer: coarse) {
+  .adm input:not([type="color"]):not([type="checkbox"]),
+  .adm textarea,
+  .adm-card input {
+    min-height: 46px;
+    font-size: 16px;
   }
+  .adm-btn { min-height: 46px; padding: 10px 16px; }
+  .adm-check input { width: 22px; height: 22px; }
+  .adm-colors input { width: 52px; height: 46px; }
+  .adm-colors i { height: 46px; }
+}
+
+@media (max-width: 480px) {
+  .adm-center { align-items: start; padding-top: max(32px, env(safe-area-inset-top)); }
+  .adm-card { padding: 22px 18px; border-radius: 12px; }
+  .adm-card .adm-btn { width: 100%; }
+  .adm-main h2 { font-size: 18px; }
+  .adm-lead { margin-top: -4px; }
+  .adm-para { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* default-view select + the per-view section table */
+.adm select {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--color-void);
+  color: var(--color-bone);
+  border: 1px solid var(--color-line);
+  border-radius: 9px;
+  font: inherit;
+}
+.adm-matrix { gap: 0; padding: 8px 18px; }
+.adm-matrix-head,
+.adm-matrix-row { display: grid; grid-template-columns: minmax(0, 1fr) 92px 92px; align-items: center; gap: 8px; padding: 10px 0; }
+.adm-matrix-row { border-top: 1px solid var(--color-line); }
+.adm-matrix-head b { font: 500 11px/1.2 var(--font-geist-mono), monospace; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-mute); text-align: center; }
+.adm-matrix-row > span { display: grid; gap: 1px; }
+.adm-matrix-cell { display: grid; place-items: center; min-height: 44px; cursor: pointer; }
+.adm-matrix-cell input { width: 22px; height: 22px; accent-color: var(--color-accent); }
+@media (max-width: 860px) {
+  .adm-matrix { padding: 4px 12px; }
+  .adm-matrix-head,
+  .adm-matrix-row { grid-template-columns: minmax(0, 1fr) 64px 64px; }
+}
+
+/* cards that carry the move / delete buttons keep their first row clear of them */
+.adm-item:has(> .adm-rowtools) { padding-top: 56px; }
+.adm-rowtools { z-index: 1; }
+
+/* very small phones (iPhone SE / mini, 320–360 px) */
+@media (max-width: 360px) {
+  .adm-top-actions { grid-template-columns: minmax(0, 1fr); }
+  .adm-btn { padding-inline: 10px; font-size: 13.5px; }
+  .adm-matrix-head,
+  .adm-matrix-row { grid-template-columns: minmax(0, 1fr) 52px 52px; }
+}
+
+/* short screens (phones in landscape): the floating Save bar must not eat the page */
+@media (max-height: 480px) and (max-width: 860px) {
+  .adm-body { padding-bottom: 12px; }
+}
+
+/* big screens: keep line lengths readable */
+@media (min-width: 1500px) {
+  .adm-body { max-width: 1240px; }
+}
+
+/* bottom save bar: hidden on desktop, shown on phones / tablets */
+.adm-savebar { display: none; }
+@media (max-width: 860px) {
+  .adm-savebar {
+    display: block;
+    position: fixed;
+    z-index: 30;
+    inset: auto 0 0 0;
+    padding: 10px max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    background: linear-gradient(to top, rgb(11 11 13 / 0.96) 60%, rgb(11 11 13 / 0));
+  }
+  .adm-savebar .adm-btn { width: 100%; min-height: 52px; font-size: 16px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.5); }
+}
+
+/* phones in landscape: the bar scrolls with the page instead of covering it */
+@media (max-height: 480px) and (max-width: 860px) {
+  .adm-savebar { position: static; padding: 0 14px 14px; background: none; }
 }

@@ -3,7 +3,7 @@ import { cache } from "react";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { list, put } from "@vercel/blob";
-import { defaultContent, type SiteContent } from "./content";
+import { defaultContent, isTrack, SECTION_KEYS, sectionPreset, TRACKS, type SectionKey, type SiteContent, type Track } from "./content";
 
 /**
  * Where the admin-edited content lives.
@@ -71,6 +71,27 @@ function sanitizeResume(r: Rec): SiteContent["resume"] {
   };
 }
 
+/**
+ * Per-view section switches. Older saves had one flat list for the whole site:
+ * anything hidden there stays hidden in both views; everything else follows the view presets.
+ */
+function sanitizeSections(input: unknown): Record<Track, Record<SectionKey, boolean>> {
+  const raw = (input && typeof input === "object" ? input : {}) as Rec;
+  const out = {} as Record<Track, Record<SectionKey, boolean>>;
+  for (const t of TRACKS) {
+    const per = (raw[t] && typeof raw[t] === "object" ? raw[t] : null) as Rec | null;
+    out[t] = Object.fromEntries(
+      SECTION_KEYS.map((k) => {
+        const own = per?.[k];
+        const legacy = raw[k];
+        // an old "hidden" stays hidden; an old "shown" just means "not hidden", so the view's preset decides
+        return [k, typeof own === "boolean" ? own : legacy === false ? false : sectionPreset[t][k]];
+      }),
+    ) as Record<SectionKey, boolean>;
+  }
+  return out;
+}
+
 /** Make any stored/submitted JSON safe for the site: right shape, fixed-size lists padded. */
 export function sanitize(input: unknown): SiteContent {
   const d = defaultContent;
@@ -83,6 +104,9 @@ export function sanitize(input: unknown): SiteContent {
   const o = obj("origin");
   const w = obj("work");
   const c = obj("contact");
+  const sr = obj("showreel");
+  const bd = obj("breakdown");
+  const so = obj("social");
 
   const experience = d.experience.map((def, i) => {
     const e = arr("experience")?.[i] ?? {};
@@ -109,6 +133,8 @@ export function sanitize(input: unknown): SiteContent {
       meta: str(e.meta) || undefined,
       link: str(e.link),
       featured: e.featured === true,
+      role: str(e.role).trim() || undefined,
+      result: str(e.result).trim() || undefined,
       grade: grade(e.grade, ["#3fb6c9", "#08161a"]),
       video: str(e.video).trim() || undefined,
       poster: str(e.poster).trim() || undefined,
@@ -120,6 +146,7 @@ export function sanitize(input: unknown): SiteContent {
   const nowRoles = (rawRoles && rawRoles.length ? rawRoles : (d.nowRoles as unknown as Rec[])).map((r) => ({
     org: str(r.org, "Organisation"),
     role: str(r.role, "Role"),
+    result: str(r.result).trim() || undefined,
     grade: grade(r.grade, ["#ff4d1f", "#2a0d06"]),
   }));
 
@@ -136,7 +163,11 @@ export function sanitize(input: unknown): SiteContent {
       last: str(p.last, d.profile.last),
       role: str(p.role, d.profile.role),
       location: str(p.location, d.profile.location),
-      portrait: str(p.portrait, d.profile.portrait),
+      availability: str(p.availability, d.profile.availability).trim(),
+      roleVideo: str(p.roleVideo, d.profile.roleVideo),
+      availabilityVideo: str(p.availabilityVideo, d.profile.availabilityVideo).trim(),
+      // the old default photo path is ignored: a photo shows only when one is uploaded in /admin
+      portrait: str(p.portrait, d.profile.portrait).trim() === "/images/vaibhav-portrait.webp" ? "" : str(p.portrait, d.profile.portrait).trim(),
     },
     about: {
       greeting: str(a.greeting, d.about.greeting),
@@ -166,7 +197,44 @@ export function sanitize(input: unknown): SiteContent {
     },
     nowRoles,
     // on unless explicitly switched off
-    settings: { preloader: obj("settings").preloader !== false },
+    settings: {
+      preloader: obj("settings").preloader !== false,
+      defaultTrack: isTrack(obj("settings").defaultTrack) ? (obj("settings").defaultTrack as Track) : d.settings.defaultTrack,
+      sections: sanitizeSections(obj("settings").sections),
+    },
+    showreel: {
+      title: str(sr.title, d.showreel.title),
+      caption: str(sr.caption, d.showreel.caption),
+      video: str(sr.video).trim(),
+      poster: str(sr.poster).trim(),
+    },
+    breakdown: {
+      title: str(bd.title, d.breakdown.title),
+      edit: str(bd.edit),
+      intro: str(bd.intro),
+      raw: str(bd.raw).trim(),
+      final: str(bd.final).trim(),
+      poster: str(bd.poster).trim(),
+      steps: strs(bd.steps),
+    },
+    social: {
+      intro: str(so.intro, d.social.intro),
+      pages: (Array.isArray(so.pages) ? (so.pages as Rec[]) : (d.social.pages as unknown as Rec[]))
+        .map((pg) => ({
+          name: str(pg.name).trim(),
+          role: str(pg.role).trim(),
+          period: str(pg.period).trim(),
+          note: str(pg.note).trim(),
+          link: str(pg.link).trim(),
+          stats: (Array.isArray(pg.stats) ? (pg.stats as Rec[]) : [])
+            .map((t) => ({ value: str(t.value).trim(), label: str(t.label).trim() }))
+            .filter((t) => t.value && t.label),
+        }))
+        .filter((pg) => pg.name),
+    },
+    voices: (Array.isArray(raw.voices) ? (raw.voices as Rec[]) : [])
+      .map((v) => ({ quote: str(v.quote).trim(), name: str(v.name).trim(), role: str(v.role).trim() }))
+      .filter((v) => v.quote),
     resume: sanitizeResume(obj("resume")),
   };
 }

@@ -4,7 +4,7 @@ import { useContent } from "@/lib/contentContext";
 import { WindowFrame } from "./WindowFrame";
 
 export function AboutWindow({ className = "" }: { className?: string }) {
-  const { about } = useContent();
+  const { about, profile } = useContent();
   return (
     <WindowFrame id="about" title="Notes — about.txt" meta="REV 02" className={`win-about ${className}`}>
       <div className="about-grid">
@@ -28,7 +28,12 @@ export function AboutWindow({ className = "" }: { className?: string }) {
         <article className="about-main">
           <div className="about-head">
             <div className="about-avatar">
-              <span className="about-mono" aria-hidden="true">VS</span>
+              {profile.portrait ? (
+                // eslint-disable-next-line @next/next/no-img-element -- admin-uploaded photo of unknown size
+                <img src={profile.portrait} alt={profile.name} loading="lazy" decoding="async" />
+              ) : (
+                <span className="about-mono" aria-hidden="true">VS</span>
+              )}
               <span className="about-avatar-rec" aria-hidden="true">
                 REC
               </span>

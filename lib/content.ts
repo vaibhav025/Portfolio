@@ -10,8 +10,15 @@ export const profile = {
   first: "VAIBHAV",
   last: "SINGLA",
   role: "Video Editor & Technologist",
+  /** the same line for the Video & Social view */
+  roleVideo: "Short-form video editor · Social media for student orgs",
   location: "Delhi",
-  portrait: "/images/vaibhav-portrait.webp",
+  /** one line under the role in the hero; empty hides it */
+  availability: "Open to internships · tech, design & video",
+  /** availability line for the Video & Social view */
+  availabilityVideo: "Open to video editing & social media internships",
+  /** photo for About (upload in /admin); empty = initials monogram */
+  portrait: "",
 };
 
 export const about = {
@@ -80,6 +87,9 @@ export type Edit = {
   meta?: string;
   link: string;
   featured?: boolean;
+  /** "what I did" and "what it achieved": both optional, shown under the description */
+  role?: string;
+  result?: string;
   /** two-stop "grade" used by the animated placeholder until a video/poster is dropped in */
   grade: [string, string];
   /** direct video / poster URL (set from /admin); falls back to files in /public */
@@ -129,8 +139,7 @@ export const edits: Edit[] = [
     num: "04",
     title: "Agaaz 5.0",
     description: "Festival promo with bold typography, rhythmic cuts, and vibrant color story.",
-    meta: "First Edit",
-    tools: ["CapCut Pro PC", "First Edit"],
+    tools: ["CapCut Pro PC"],
     link: "https://www.instagram.com/_being_vaibhav/reel/DPGgqY4k6MC/",
     grade: ["#ffb020", "#1f1204"],
   },
@@ -174,13 +183,50 @@ export const contact = {
 };
 
 /** current positions, shown one by one in the "Now Playing" section */
-export type NowRole = { org: string; role: string; grade: [string, string] };
+export type NowRole = { org: string; role: string; /** optional measurable result, shown on the card */ result?: string; grade: [string, string] };
 
 export const nowRoles: NowRole[] = [
   { org: "ACM", role: "Social Media Lead", grade: ["#ff4d1f", "#2a0d06"] },
   { org: "CyberSecurity Club", role: "Social Media Lead", grade: ["#4dffb0", "#04140d"] },
   { org: "TechSpace", role: "Executive", grade: ["#7a6cff", "#0b0920"] },
 ];
+
+/** the showreel: one video, shown big near the top of the Video & Social view */
+export const showreel = { title: "Showreel", caption: "", video: "", poster: "" };
+
+/** one edit taken apart: the raw footage next to the finished cut, plus what changed */
+export const breakdown = { title: "How I made this", edit: "", intro: "", raw: "", final: "", poster: "", steps: [] as string[] };
+
+export type SocialPage = {
+  name: string;
+  role: string;
+  period: string;
+  note: string;
+  link: string;
+  /** real numbers only, e.g. { value: "6k", label: "followers" } */
+  stats: { value: string; label: string }[];
+};
+export const social: { intro: string; pages: SocialPage[] } = {
+  intro: "Pages I run or help run, and what I do on each.",
+  pages: [
+    { name: "EBSB", role: "Social Media Head", period: "2026 – Present", note: "Content planning, publishing and event promotion.", link: "", stats: [] },
+    { name: "ACM & Cybersecurity Club", role: "Social Media Lead", period: "2026 – Present", note: "Social media outreach and promotional content for both clubs at GGSIPU.", link: "", stats: [] },
+    { name: "Anugoonj", role: "Lead Video Editor & Social Media Team", period: "2026", note: "Videos and social media for the main annual fest of USICT, GGSIPU.", link: "", stats: [] },
+    { name: "Freelance", role: "Video & UGC Ads Editor", period: "Independent", note: "Short-form UGC ads and promo videos for student organisations and independent clients.", link: "", stats: [] },
+  ],
+};
+
+export type Voice = { quote: string; name: string; role: string };
+export const voices: Voice[] = [];
+
+/** the two ways to read the portfolio */
+export type Track = "video" | "overall";
+export const TRACKS: Track[] = ["video", "overall"];
+export const trackLabels: Record<Track, { label: string; hint: string }> = {
+  video: { label: "Video & Social", hint: "Showreel, edits, social media results" },
+  overall: { label: "Overall", hint: "Projects, hackathons, design and more" },
+};
+export const isTrack = (v: unknown): v is Track => v === "video" || v === "overall";
 
 /** everything editable from /admin. Stored as one JSON document. */
 export type SiteContent = {
@@ -194,21 +240,74 @@ export type SiteContent = {
   contact: typeof contact;
   nowRoles: NowRole[];
   /** site-wide switches */
-  settings: { preloader: boolean };
+  settings: { preloader: boolean; defaultTrack: Track; sections: Record<Track, Record<SectionKey, boolean>> };
+  showreel: typeof showreel;
+  breakdown: typeof breakdown;
+  social: typeof social;
+  voices: Voice[];
   resume: ResumeData;
 };
 
-export const settings = { preloader: true };
+/** page sections that can be shown / hidden from /admin, separately for each view (the hero is always shown) */
+export const SECTION_KEYS = ["showreel", "work", "breakdown", "social", "voices", "projects", "about", "experience", "nowPlaying", "origin", "terminal", "contact", "resume", "outro"] as const;
+export type SectionKey = (typeof SECTION_KEYS)[number];
+export const sectionLabels: Record<SectionKey, { label: string; hint: string }> = {
+  showreel: { label: "Showreel", hint: "One big video near the top (needs a video)" },
+  work: { label: "Work / Edits", hint: "Media browser with your videos" },
+  breakdown: { label: "How I made this", hint: "Raw vs final breakdown (needs a video or steps)" },
+  social: { label: "Social media work", hint: "Pages you run, roles and results" },
+  voices: { label: "Kind words", hint: "Short quotes about you (needs at least one)" },
+  projects: { label: "Projects & wins", hint: "Projects, hackathons, achievements, skills" },
+  about: { label: "About", hint: "Intro notes window" },
+  experience: { label: "Experience: timeline", hint: "Lead Video Editor / Team Lead / Skills clips" },
+  nowPlaying: { label: "What I'm doing right now", hint: "The rotating role cards" },
+  origin: { label: "The Origin", hint: "School years, memories" },
+  terminal: { label: "Render log (terminal)", hint: "Tools list printed like a terminal" },
+  contact: { label: "Contact", hint: "Email / phone / socials" },
+  resume: { label: "Resume", hint: "Resume window + download" },
+  outro: { label: "Thank-you footer", hint: "Closing card with socials" },
+};
+
+const VIDEO_ON: SectionKey[] = ["showreel", "work", "breakdown", "social", "voices", "about", "contact", "resume", "outro"];
+const OVERALL_ON: SectionKey[] = ["work", "projects", "voices", "about", "experience", "nowPlaying", "origin", "terminal", "contact", "resume", "outro"];
+const preset = (on: SectionKey[]) => Object.fromEntries(SECTION_KEYS.map((k) => [k, on.includes(k)])) as Record<SectionKey, boolean>;
+export const sectionPreset: Record<Track, Record<SectionKey, boolean>> = { video: preset(VIDEO_ON), overall: preset(OVERALL_ON) };
+
+export const settings: SiteContent["settings"] = {
+  preloader: true,
+  defaultTrack: "video",
+  sections: { video: sectionPreset.video, overall: sectionPreset.overall },
+};
 
 export type { ResumeData };
 
-export const defaultContent: SiteContent = { profile, about, experience, origin, edits, work, renderLog, contact, nowRoles, settings, resume: defaultResume };
+export const defaultContent: SiteContent = { profile, about, experience, origin, edits, work, renderLog, contact, nowRoles, settings, resume: defaultResume, showreel, breakdown, social, voices };
 
+/**
+ * Which sections a view really shows: switched on for that view AND (for the
+ * ones that need content) actually having some. Empty showreels / quotes never render.
+ */
+export function visibleSections(c: SiteContent, track: Track): Record<SectionKey, boolean> {
+  const on = c.settings.sections[track];
+  const has: Partial<Record<SectionKey, boolean>> = {
+    showreel: !!c.showreel.video.trim(),
+    breakdown: !!(c.breakdown.raw.trim() || c.breakdown.final.trim() || c.breakdown.steps.length),
+    social: c.social.pages.length > 0,
+    voices: c.voices.length > 0,
+    projects: c.resume.projects.length > 0 || c.resume.achievements.length > 0,
+  };
+  return Object.fromEntries(SECTION_KEYS.map((k) => [k, on[k] && (has[k] ?? true)])) as Record<SectionKey, boolean>;
+}
+
+/** top menu: `key` ties a link to its section, so a hidden section loses its link */
 export const nav = [
-  { label: "Home", scene: "intro" },
-  { label: "About", scene: "about" },
-  { label: "Experience", scene: "experience" },
-  { label: "Work", scene: "work" },
-  { label: "Contact", scene: "contact" },
-  { label: "Resume", scene: "resume" },
+  { label: "Home", scene: "intro", key: null },
+  { label: "Reel", scene: "reel", key: "showreel" },
+  { label: "Work", scene: "work", key: "work" },
+  { label: "Social", scene: "social", key: "social" },
+  { label: "Projects", scene: "projects", key: "projects" },
+  { label: "About", scene: "about", key: "about" },
+  { label: "Experience", scene: "experience", key: "experience" },
+  { label: "Contact", scene: "contact", key: "contact" },
+  { label: "Resume", scene: "resume", key: "resume" },
 ] as const;

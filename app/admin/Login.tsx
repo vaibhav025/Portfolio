@@ -1,11 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function Login() {
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  // focus the box on desktop only: on a phone it opens the keyboard before the page is even seen
+  useEffect(() => {
+    if (matchMedia("(hover: hover) and (pointer: fine)").matches) input.current?.focus();
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -31,7 +37,7 @@ export function Login() {
         <h1>Sign in</h1>
         <label className="adm-field">
           <span>Password</span>
-          <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus autoComplete="current-password" />
+          <input ref={input} type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" enterKeyHint="go" />
         </label>
         {err ? <p className="adm-err">{err}</p> : null}
         <button className="adm-btn is-primary" disabled={busy || !pw}>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Edit } from "@/lib/content";
+import { embedId } from "@/lib/drive";
 import { useMedia } from "@/lib/mediaContext";
 
 /**
@@ -26,12 +27,14 @@ export function EditMedia({
   off?: boolean;
 }) {
   const { videos, posters } = useMedia();
-  const videoSrc = edit.video || videos[edit.slug];
+  // a Drive-player link has no playable file, so no loop preview for it
+  const videoSrc = embedId(edit.video) ? undefined : edit.video || videos[edit.slug];
   const posterSrc = edit.poster || posters[edit.slug];
   const videoRef = useRef<HTMLVideoElement>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [armed, setArmed] = useState(false);
+  const [portrait, setPortrait] = useState(false);
   const start = edit.clipStart ?? 0;
   const end = edit.clipEnd;
   const clipped = edit.clipStart !== undefined || end !== undefined;
@@ -55,7 +58,7 @@ export function EditMedia({
 
   return (
     <div
-      className={`media ${large ? "is-large" : ""} ${playing ? "is-playing" : ""} ${off ? "is-off" : ""}`}
+      className={`media ${large ? "is-large" : ""} ${playing ? "is-playing" : ""} ${off ? "is-off" : ""} ${portrait ? "is-portrait" : ""}`}
       style={{ ["--g1" as string]: edit.grade[0], ["--g2" as string]: edit.grade[1] }}
     >
       <div className="media-ph" aria-hidden="true">
@@ -66,18 +69,27 @@ export function EditMedia({
       </div>
       {posterSrc ? (
         // eslint-disable-next-line @next/next/no-img-element -- user-dropped file of unknown size; next/image needs dimensions
-        <img className="media-poster" src={posterSrc} alt="" loading="lazy" decoding="async" data-on="" />
+        <img
+          className="media-poster"
+          src={posterSrc}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          data-on=""
+          onLoad={(ev) => setPortrait(ev.currentTarget.naturalHeight > ev.currentTarget.naturalWidth)}
+        />
       ) : null}
-      {armed && !failed ? (
+      {videoSrc && !failed && (armed || !posterSrc) ? (
         <video
           ref={videoRef}
           className="media-video"
-          src={clipped && videoSrc ? `${videoSrc.split("#")[0]}#t=${start}${end !== undefined ? `,${end}` : ""}` : videoSrc}
+          src={clipped ? `${videoSrc.split("#")[0]}#t=${start}${end !== undefined ? `,${end}` : ""}` : `${videoSrc.split("#")[0]}#t=0.1`}
           poster={posterSrc}
           muted={muted}
           loop={!clipped}
           playsInline
           onLoadedMetadata={(e) => {
+            setPortrait(e.currentTarget.videoHeight > e.currentTarget.videoWidth);
             if (clipped) e.currentTarget.currentTime = start;
           }}
           onTimeUpdate={(e) => {
@@ -93,6 +105,7 @@ export function EditMedia({
           preload="metadata"
           data-on={ready ? "" : undefined}
           onCanPlay={() => setReady(true)}
+          onLoadedData={() => setReady(true)}
           onError={() => setFailed(true)}
           aria-hidden="true"
         />

@@ -93,6 +93,7 @@ export function NowPlaying() {
                 </span>
                 <span className="now-card-role">{r.role}</span>
                 <span className="now-card-org">{r.org}</span>
+                {r.result ? <span className="now-card-res">{r.result}</span> : null}
                 <span className="now-card-safe" aria-hidden="true" />
               </li>
             ))}

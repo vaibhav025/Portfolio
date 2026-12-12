@@ -50,6 +50,16 @@ export function Preloader() {
     const el = root.current;
     if (!el || off) return;
     const html = document.documentElement;
+    // once per visit: a returning page view (or reload) goes straight to the site
+    try {
+      if (sessionStorage.getItem("vs-intro")) {
+        html.classList.remove("pl-lock", "pl-wait");
+        /* eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage is client-only */
+        setGone(true);
+        return;
+      }
+      sessionStorage.setItem("vs-intro", "1");
+    } catch {}
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     html.classList.add("pl-lock");
 
@@ -376,6 +386,10 @@ export function Preloader() {
         </footer>
       </div>
       </div>
+
+      <button type="button" className="pl-skip">
+        Skip intro
+      </button>
 
       {/* the dive: light streaks and bloom as the camera goes through the screen */}
       <i className="pl-warp" aria-hidden="true" />

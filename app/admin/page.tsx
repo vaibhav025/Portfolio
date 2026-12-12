@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { adminEnabled, isAdmin } from "@/lib/auth";
 import { getContent, usingBlob } from "@/lib/contentStore";
 import { AdminApp } from "./AdminApp";
@@ -8,6 +8,11 @@ import "./admin.css";
 export const metadata: Metadata = {
   title: "Admin",
   robots: { index: false, follow: false, nocache: true },
+};
+export const viewport: Viewport = {
+  themeColor: "#0b0b0d",
+  colorScheme: "dark",
+  interactiveWidget: "resizes-content",
 };
 export const dynamic = "force-dynamic";
 

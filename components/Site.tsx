@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { sceneState } from "@/components/scene/sceneState";
 import { measureAnchors, poseAt } from "@/components/scene/path";
 import { AboutWindow } from "@/components/windows/AboutWindow";
@@ -11,6 +11,11 @@ import { ExperienceWindow } from "@/components/windows/ExperienceWindow";
 import { OriginWindow } from "@/components/windows/OriginWindow";
 import { TerminalWindow } from "@/components/windows/TerminalWindow";
 import { WorkWindow } from "@/components/windows/WorkWindow";
+import { ShowreelWindow } from "@/components/windows/ShowreelWindow";
+import { BreakdownWindow } from "@/components/windows/BreakdownWindow";
+import { SocialWindow } from "@/components/windows/SocialWindow";
+import { VoicesWindow } from "@/components/windows/VoicesWindow";
+import { ProjectsWindow } from "@/components/windows/ProjectsWindow";
 import { Hero } from "@/components/ui/Hero";
 import { Hud } from "@/components/ui/Hud";
 import { NowPlaying } from "@/components/ui/NowPlaying";
@@ -18,7 +23,8 @@ import { Outro } from "@/components/ui/Outro";
 import { Preloader } from "@/components/ui/Preloader";
 import { Overlays } from "@/components/ui/Overlays";
 import { ContentProvider } from "@/lib/contentContext";
-import type { SiteContent } from "@/lib/content";
+import { visibleSections, type SectionKey, type SiteContent, type Track } from "@/lib/content";
+import { TrackProvider } from "@/lib/trackContext";
 import { MediaProvider, type MediaManifest } from "@/lib/mediaContext";
 import { store } from "@/lib/store";
 
@@ -49,11 +55,26 @@ const subscribe = (cb: () => void) => {
 };
 const getMode = () => (matchMedia(QUERY).matches && hasWebGL() ? "3d" : "lite");
 
-export default function Site({ media, content }: { media: MediaManifest; content: SiteContent }) {
+/** order of sections in each view */
+const ORDER: Record<Track, SectionKey[]> = {
+  video: ["showreel", "work", "breakdown", "social", "voices", "about", "experience", "nowPlaying", "origin", "terminal", "contact", "resume", "outro"],
+  overall: ["about", "projects", "experience", "nowPlaying", "origin", "work", "terminal", "voices", "contact", "resume", "outro"],
+};
+
+export default function Site({ media, content, initialTrack }: { media: MediaManifest; content: SiteContent; initialTrack: Track }) {
+  const [track, setTrackState] = useState<Track>(initialTrack);
   const mode = useSyncExternalStore(subscribe, getMode, () => "pending" as const);
   const root = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const show = useMemo(() => visibleSections(content, track), [content, track]);
+  /** switch view without a reload; the address keeps ?for= so the link can be shared */
+  const setTrack = useCallback((t: Track) => {
+    setTrackState(t);
+    history.replaceState(null, "", `?for=${t}`);
+    scrollTo({ top: 0, behavior: "instant" });
+  }, []);
+  const trackValue = useMemo(() => ({ track, setTrack, show }), [track, setTrack, show]);
 
   const play = useCallback(() => {
     setOpened(true);
@@ -99,7 +120,7 @@ export default function Site({ media, content }: { media: MediaManifest; content
       io.disconnect();
       spy.disconnect();
     };
-  }, []);
+  }, [track]);
 
   // 3D only: scroll position -> laptop pose, pointer -> parallax
   useEffect(() => {
@@ -133,7 +154,7 @@ export default function Site({ media, content }: { media: MediaManifest; content
       removeEventListener("scroll", onScroll);
       removeEventListener("pointermove", onMove);
     };
-  }, [mode]);
+  }, [mode, track]);
 
   // experience rail fills as its section scrolls past (transform only, rAF-throttled)
   useEffect(() => {
@@ -157,13 +178,99 @@ export default function Site({ media, content }: { media: MediaManifest; content
       removeEventListener("scroll", onScroll);
       cancelAnimationFrame(raf);
     };
-  }, []);
+  }, [track]);
 
   const onSceneReady = useCallback(() => setSceneReady(true), []);
+
+  const renderSection = (k: SectionKey) => {
+    switch (k) {
+      case "showreel":
+        return (
+          <div className="sec sec-wide reveal" data-pose="now" data-scene="reel">
+            <ShowreelWindow />
+          </div>
+        );
+      case "work":
+        return (
+          <div className="sec sec-work reveal" data-pose="work" data-scene="work">
+            <WorkWindow />
+          </div>
+        );
+      case "breakdown":
+        return (
+          <div className="sec sec-wide reveal" data-pose="now" data-scene="work">
+            <BreakdownWindow />
+          </div>
+        );
+      case "social":
+        return (
+          <div className="sec sec-wide reveal" data-pose="now" data-scene="social">
+            <SocialWindow />
+          </div>
+        );
+      case "voices":
+        return (
+          <div className="sec sec-wide reveal" data-pose="now" data-scene="about">
+            <VoicesWindow />
+          </div>
+        );
+      case "projects":
+        return (
+          <div className="sec sec-wide reveal" data-pose="now" data-scene="projects">
+            <ProjectsWindow />
+          </div>
+        );
+      case "about":
+        return (
+          <div className="sec side-right reveal" data-pose="about" data-scene="about">
+            <AboutWindow />
+          </div>
+        );
+      case "experience":
+        return (
+          <div className="sec side-left reveal" data-pose="experience" data-scene="experience">
+            <ExperienceWindow vertical />
+          </div>
+        );
+      case "nowPlaying":
+        return <NowPlaying />;
+      case "origin":
+        return (
+          <div className="sec side-right reveal" data-pose="origin" data-scene="about">
+            <OriginWindow />
+          </div>
+        );
+      case "terminal":
+        return (
+          <div className="sec side-left reveal" data-pose="terminal" data-scene="about">
+            <TerminalWindow />
+          </div>
+        );
+      case "contact":
+        return (
+          <div className="sec side-right reveal" data-pose="contact" data-scene="contact">
+            <ContactWindow />
+          </div>
+        );
+      case "resume":
+        return (
+          <div className="sec sec-resume reveal" data-pose="now" data-scene="resume">
+            <ResumeWindow />
+          </div>
+        );
+      case "outro":
+        return (
+          <div className="reveal" data-scene="contact">
+            <Outro />
+          </div>
+        );
+    }
+  };
 
   return (
     <ContentProvider value={content}>
     <MediaProvider value={media}>
+    <TrackProvider value={trackValue}>
       <div className={`site is-${mode}`} ref={root} id="top">
         {mode === "3d" ? (
           <div className={`scene ${sceneReady ? "is-ready" : ""}`}>
@@ -178,34 +285,11 @@ export default function Site({ media, content }: { media: MediaManifest; content
             <Hero opened={opened} onPlay={play} cssLaptop={mode === "lite"} />
           </div>
 
-          <div className="sec side-right reveal" data-pose="about" data-scene="about">
-            <AboutWindow />
-          </div>
-          <div className="sec side-left reveal" data-pose="experience" data-scene="experience">
-            <ExperienceWindow vertical />
-          </div>
-          <NowPlaying />
-          <div className="sec side-right reveal" data-pose="origin" data-scene="about">
-            <OriginWindow />
-          </div>
-          <div className="sec sec-work reveal" data-pose="work" data-scene="work">
-            <WorkWindow />
-          </div>
-          <div className="sec side-left reveal" data-pose="terminal" data-scene="work">
-            <TerminalWindow />
-          </div>
-          <div className="sec side-right reveal" data-pose="contact" data-scene="contact">
-            <ContactWindow />
-          </div>
-          <div className="sec sec-resume reveal" data-pose="now" data-scene="resume">
-            <ResumeWindow />
-          </div>
-          <div className="reveal" data-scene="contact">
-            <Outro />
-          </div>
+          {ORDER[track].map((k) => (show[k] ? <Fragment key={k}>{renderSection(k)}</Fragment> : null))}
         </main>
         <Overlays />
       </div>
+    </TrackProvider>
     </MediaProvider>
     </ContentProvider>
   );

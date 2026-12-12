@@ -36,6 +36,13 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang="en" className={`${geist.variable} ${geistMono.variable}${settings.preloader ? " pl-lock pl-wait" : ""}`} suppressHydrationWarning>
       <head>
+        {settings.preloader ? (
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `try{if(sessionStorage.getItem("vs-intro")){document.documentElement.classList.remove("pl-lock","pl-wait");document.documentElement.classList.add("vs-seen")}}catch(e){}`,
+            }}
+          />
+        ) : null}
         <noscript>
           <style>{`.pl{display:none}html.pl-lock,html.pl-lock body{overflow:auto}html.pl-wait *{opacity:1!important;transform:none!important;animation:none!important}`}</style>
         </noscript>

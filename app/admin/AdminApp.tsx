@@ -1,11 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Edit, NowRole, SiteContent } from "@/lib/content";
+import { driveEmbed, driveId, embedId } from "@/lib/drive";
+import { SECTION_KEYS, sectionLabels, TRACKS, trackLabels, type Edit, type NowRole, type SiteContent, type SocialPage, type Voice } from "@/lib/content";
 import type { ResumeEntry, ResumeGroup } from "@/lib/resume";
 
-type Section = "now" | "edits" | "about" | "experience" | "origin" | "contact" | "extras" | "resume" | "settings";
+type Section = "showreel" | "breakdown" | "social" | "voices" | "now" | "edits" | "about" | "experience" | "origin" | "contact" | "extras" | "resume" | "settings";
 const SECTIONS: { id: Section; label: string; hint: string }[] = [
+  { id: "showreel", label: "Showreel", hint: "One big reel at the top" },
+  { id: "breakdown", label: "How I made this", hint: "Raw vs final + steps" },
+  { id: "social", label: "Social media work", hint: "Pages, roles, real numbers" },
+  { id: "voices", label: "Kind words", hint: "Quotes from people" },
   { id: "now", label: "Current positions", hint: "Cards in “Now Playing”" },
   { id: "edits", label: "Edits / Work", hint: "Videos, links, thumbnails" },
   { id: "about", label: "Intro & About", hint: "Name, role, bio" },
@@ -14,8 +19,11 @@ const SECTIONS: { id: Section; label: string; hint: string }[] = [
   { id: "contact", label: "Contact", hint: "Email, phone, socials" },
   { id: "extras", label: "Work extras", hint: "Tagline, Drive link, tools log" },
   { id: "resume", label: "Résumé", hint: "Full resume + PDF" },
-  { id: "settings", label: "Site settings", hint: "Preloader on / off" },
+  { id: "settings", label: "Site settings", hint: "Preloader, show / hide sections" },
 ];
+
+/** videos bigger than this are compressed in the browser before upload */
+const COMPRESS_OVER = 100 * 1024 * 1024;
 
 /* ---------- small field components ---------- */
 function Field({
@@ -100,6 +108,26 @@ function RowTools({ i, n, move, remove }: { i: number; n: number; move: (d: -1 |
   );
 }
 
+/** Upload one file: Vercel Blob in production, /public/uploads in local dev. Returns the public URL. */
+async function uploadFile(f: File, blob: boolean, onProgress?: (pct: number) => void): Promise<string> {
+  if (blob) {
+    const { upload } = await import("@vercel/blob/client");
+    const r = await upload(`uploads/${f.name}`, f, {
+      access: "public",
+      handleUploadUrl: "/api/admin/upload",
+      multipart: f.size > 8 * 1024 * 1024,
+      onUploadProgress: (p) => onProgress?.(Math.round(p.percentage)),
+    });
+    return r.url;
+  }
+  const fd = new FormData();
+  fd.append("file", f);
+  const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
+  const j = (await res.json()) as { url?: string; error?: string };
+  if (!res.ok || !j.url) throw new Error(j.error ?? "Upload failed");
+  return j.url;
+}
+
 /** URL box + upload button. Upload goes to Vercel Blob (prod) or /public/uploads (local dev). */
 function MediaField({
   label,
@@ -108,7 +136,9 @@ function MediaField({
   accept,
   blob,
   hint,
+  drive = false,
 }: {
+  drive?: boolean;
   label: string;
   value: string;
   onChange: (v: string) => void;
@@ -119,33 +149,52 @@ function MediaField({
   const [busy, setBusy] = useState<number | null>(null);
   const [err, setErr] = useState("");
   const file = useRef<HTMLInputElement>(null);
+  const [driveUrl, setDriveUrl] = useState("");
+  const [driveBusy, setDriveBusy] = useState(false);
 
-  async function pick(f: File | undefined) {
-    if (!f) return;
+  async function importDrive() {
+    setErr("");
+    setDriveBusy(true);
+    try {
+      const res = await fetch("/api/admin/import-drive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: driveUrl }),
+      });
+      const j = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+      if (!res.ok || !j.url) throw new Error(j.error ?? `Import failed (${res.status}). The video may be too big for one go; use “Use Drive player”.`);
+      onChange(j.url);
+      setDriveUrl("");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Import failed");
+    }
+    setDriveBusy(false);
+  }
+
+  const [stage, setStage] = useState("");
+
+  async function pick(f0: File | undefined) {
+    if (!f0) return;
+    let f = f0;
     setErr("");
     setBusy(0);
     try {
-      if (blob) {
-        const { upload } = await import("@vercel/blob/client");
-        const r = await upload(`uploads/${f.name}`, f, {
-          access: "public",
-          handleUploadUrl: "/api/admin/upload",
-          multipart: f.size > 8 * 1024 * 1024,
-          onUploadProgress: (p) => setBusy(Math.round(p.percentage)),
+      // big videos are shrunk in this browser first (no server / Vercel limit involved)
+      if (f.type.startsWith("video/") && f.size > COMPRESS_OVER) {
+        const { compressVideo } = await import("@/lib/compress");
+        f = await compressVideo(f, (pct, s) => {
+          setStage(s);
+          setBusy(pct);
         });
-        onChange(r.url);
-      } else {
-        const fd = new FormData();
-        fd.append("file", f);
-        const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
-        const j = (await res.json()) as { url?: string; error?: string };
-        if (!res.ok || !j.url) throw new Error(j.error ?? "Upload failed");
-        onChange(j.url);
+        setStage("Uploading…");
+        setBusy(0);
       }
+      onChange(await uploadFile(f, blob, setBusy));
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Upload failed");
     }
     setBusy(null);
+    setStage("");
     if (file.current) file.current.value = "";
   }
 
@@ -155,7 +204,7 @@ function MediaField({
       <div className="adm-media">
         <input value={value} placeholder="Paste a direct link (https://…)" onChange={(e) => onChange(e.target.value)} />
         <button type="button" className="adm-btn" disabled={busy !== null} onClick={() => file.current?.click()}>
-          {busy !== null ? `${busy}%` : "Upload"}
+          {busy !== null ? `${stage ? stage + " " : ""}${busy}%` : "Upload"}
         </button>
         {value ? (
           <button type="button" className="adm-btn" onClick={() => onChange("")}>
@@ -164,6 +213,26 @@ function MediaField({
         ) : null}
         <input ref={file} type="file" accept={accept} hidden onChange={(e) => pick(e.target.files?.[0])} />
       </div>
+      {drive ? (
+        <div className="adm-media">
+          <input value={driveUrl} placeholder="…or paste a Google Drive link (shared as “Anyone with the link”)" onChange={(e) => setDriveUrl(e.target.value)} />
+          <button type="button" className="adm-btn" disabled={driveBusy || !driveId(driveUrl)} onClick={importDrive}>
+            {driveBusy ? "Fetching… (can take a minute)" : "Import from Drive"}
+          </button>
+          <button
+            type="button"
+            className="adm-btn"
+            disabled={driveBusy || !driveId(driveUrl)}
+            title="Plays Google's own player inside the site. Nothing is copied; no loop preview."
+            onClick={() => {
+              onChange(driveEmbed(driveId(driveUrl)!));
+              setDriveUrl("");
+            }}
+          >
+            Use Drive player
+          </button>
+        </div>
+      ) : null}
       {err ? <small className="adm-err">{err}</small> : hint ? <small>{hint}</small> : null}
     </div>
   );
@@ -185,13 +254,52 @@ function ClipPicker({
   start,
   end,
   onChange,
+  blob,
+  onThumb,
 }: {
   src: string;
   start?: number;
   end?: number;
   onChange: (start: number | undefined, end: number | undefined) => void;
+  blob: boolean;
+  onThumb: (url: string) => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const [thumbBusy, setThumbBusy] = useState(false);
+  const [thumbErr, setThumbErr] = useState("");
+
+  /** freeze the frame under the playhead and use it as the thumbnail */
+  async function grabThumb() {
+    const at = ref.current?.currentTime ?? 0;
+    setThumbErr("");
+    setThumbBusy(true);
+    try {
+      // a separate element with CORS on, so the preview player above is never affected
+      const v = document.createElement("video");
+      v.crossOrigin = "anonymous";
+      v.muted = true;
+      v.preload = "auto";
+      v.src = src.split("#")[0];
+      await new Promise<void>((ok, bad) => {
+        v.onloadedmetadata = () => {
+          v.onseeked = () => ok();
+          v.currentTime = at;
+        };
+        v.onerror = () => bad(new Error("This video's host blocks frame capture. Upload a thumbnail image instead."));
+      });
+      const scale = Math.min(1, 1280 / v.videoWidth);
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(v.videoWidth * scale);
+      cv.height = Math.round(v.videoHeight * scale);
+      cv.getContext("2d")!.drawImage(v, 0, 0, cv.width, cv.height);
+      const b = await new Promise<Blob | null>((ok) => cv.toBlob(ok, "image/jpeg", 0.85));
+      if (!b) throw new Error("Could not read the frame.");
+      onThumb(await uploadFile(new File([b], `thumb-${Date.now()}.jpg`, { type: "image/jpeg" }), blob));
+    } catch (e) {
+      setThumbErr(e instanceof Error ? e.message : "Could not make a thumbnail.");
+    }
+    setThumbBusy(false);
+  }
   const t = () => Math.round((ref.current?.currentTime ?? 0) * 10) / 10;
   const num = (v: string) => (v.trim() === "" || isNaN(Number(v)) ? undefined : Math.max(0, Number(v)));
   const len = start !== undefined && end !== undefined ? end - start : undefined;
@@ -206,6 +314,7 @@ function ClipPicker({
   return (
     <div className="adm-field">
       <span>Preview clip: which part plays on the site</span>
+      {thumbErr ? <small className="adm-err">{thumbErr}</small> : null}
       <video
         ref={ref}
         className="adm-preview"
@@ -229,6 +338,9 @@ function ClipPicker({
         <button type="button" className="adm-btn" onClick={playClip}>
           ▶ Play clip
         </button>
+        <button type="button" className="adm-btn" disabled={thumbBusy} onClick={grabThumb} title="Pause on the frame you like, then press this">
+          {thumbBusy ? "Saving…" : "📷 Use this frame as thumbnail"}
+        </button>
         {start !== undefined || end !== undefined ? (
           <button type="button" className="adm-btn" onClick={() => onChange(undefined, undefined)}>
             Reset
@@ -250,7 +362,7 @@ function ClipPicker({
 /* ---------- main ---------- */
 export function AdminApp({ initial, blob }: { initial: SiteContent; blob: boolean }) {
   const [c, setC] = useState<SiteContent>(initial);
-  const [section, setSection] = useState<Section>("now");
+  const [section, setSection] = useState<Section>("showreel");
   const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState<{ kind: "ok" | "err"; msg: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -331,7 +443,7 @@ export function AdminApp({ initial, blob }: { initial: SiteContent; blob: boolea
           <button className="adm-btn" onClick={logout}>
             Log out
           </button>
-          <button className="adm-btn is-primary" onClick={save} disabled={saving || !dirty}>
+          <button className="adm-btn is-primary adm-save-top" onClick={save} disabled={saving || !dirty}>
             {saving ? "Saving…" : "Save & publish"}
           </button>
         </div>
@@ -348,11 +460,145 @@ export function AdminApp({ initial, blob }: { initial: SiteContent; blob: boolea
         </nav>
 
         <main className="adm-main">
+          {/* ---------------- SHOWREEL ---------------- */}
+          {section === "showreel" && (
+            <section>
+              <h2>Showreel</h2>
+              <p className="adm-lead">
+                One 30–60 second reel of your best work, shown big at the top of the Video &amp; Social view. It appears only once a video is added. Visitors press play, so it never slows the page.
+              </p>
+              <div className="adm-item">
+                <div className="adm-grid">
+                  <Field label="Title" value={c.showreel.title} onChange={(v) => edit((x) => void (x.showreel.title = v))} />
+                  <Field label="One line under the video (optional)" value={c.showreel.caption} onChange={(v) => edit((x) => void (x.showreel.caption = v))} placeholder="2025 reel · event promos, UGC ads, short-form" />
+                  <div className="adm-span">
+                    <MediaField label="Reel video" value={c.showreel.video} blob={blob} drive accept="video/mp4,video/webm" onChange={(v) => edit((x) => void (x.showreel.video = v))} hint="1080p H.264 .mp4, 30–60 s." />
+                  </div>
+                  <div className="adm-span">
+                    <MediaField label="Cover image (optional)" value={c.showreel.poster} blob={blob} accept="image/jpeg,image/png,image/webp,image/avif" onChange={(v) => edit((x) => void (x.showreel.poster = v))} hint="Empty = the video's first frame." />
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* ---------------- BREAKDOWN ---------------- */}
+          {section === "breakdown" && (
+            <section>
+              <h2>How I made this</h2>
+              <p className="adm-lead">
+                Take one edit apart: the raw footage next to the final cut, and a few steps on what you changed and why. Shows how you work, not just the result. Appears once a video or a step is added.
+              </p>
+              <div className="adm-item">
+                <div className="adm-grid">
+                  <Field label="Section title" value={c.breakdown.title} onChange={(v) => edit((x) => void (x.breakdown.title = v))} />
+                  <Field label="Which edit is this?" value={c.breakdown.edit} onChange={(v) => edit((x) => void (x.breakdown.edit = v))} placeholder="Fest Team Reveal" />
+                  <div className="adm-span">
+                    <Field label="Short intro (optional)" area value={c.breakdown.intro} onChange={(v) => edit((x) => void (x.breakdown.intro = v))} placeholder="The brief, the footage I was given, and the goal." />
+                  </div>
+                  <div className="adm-span">
+                    <MediaField label="Raw footage (before)" value={c.breakdown.raw} blob={blob} drive accept="video/mp4,video/webm" onChange={(v) => edit((x) => void (x.breakdown.raw = v))} hint="A short raw clip, 10–20 s." />
+                  </div>
+                  <div className="adm-span">
+                    <MediaField label="Final cut (after)" value={c.breakdown.final} blob={blob} drive accept="video/mp4,video/webm" onChange={(v) => edit((x) => void (x.breakdown.final = v))} hint="The same moment, finished." />
+                  </div>
+                  <div className="adm-span">
+                    <MediaField label="Final cut cover (optional)" value={c.breakdown.poster} blob={blob} accept="image/jpeg,image/png,image/webp,image/avif" onChange={(v) => edit((x) => void (x.breakdown.poster = v))} />
+                  </div>
+                  <div className="adm-span">
+                    <Lines label="What I changed, step by step (one per line)" value={c.breakdown.steps} onChange={(v) => edit((x) => void (x.breakdown.steps = v))} />
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* ---------------- SOCIAL ---------------- */}
+          {section === "social" && (
+            <section>
+              <h2>Social media work</h2>
+              <p className="adm-lead">
+                The pages you run and what you do on each. Add real numbers under each one (followers gained, reach, posts per week, best post). Only add numbers that are true.
+              </p>
+              <div className="adm-item">
+                <Field label="Intro line" value={c.social.intro} onChange={(v) => edit((x) => void (x.social.intro = v))} />
+              </div>
+              {c.social.pages.map((p, i) => (
+                <div className="adm-item" key={i}>
+                  <RowTools
+                    i={i}
+                    n={c.social.pages.length}
+                    move={(d) => edit((x) => move(x.social.pages, i, d))}
+                    remove={() => edit((x) => void x.social.pages.splice(i, 1))}
+                  />
+                  <div className="adm-grid">
+                    <Field label="Page / organisation" value={p.name} onChange={(v) => edit((x) => void (x.social.pages[i].name = v))} placeholder="ACM" />
+                    <Field label="My role" value={p.role} onChange={(v) => edit((x) => void (x.social.pages[i].role = v))} placeholder="Social Media Lead" />
+                    <Field label="When" value={p.period} onChange={(v) => edit((x) => void (x.social.pages[i].period = v))} placeholder="2026 – Present" />
+                    <Field label="Link to the page (optional)" value={p.link} onChange={(v) => edit((x) => void (x.social.pages[i].link = v))} placeholder="https://www.instagram.com/…" />
+                    <div className="adm-span">
+                      <Field label="What I do there" area value={p.note} onChange={(v) => edit((x) => void (x.social.pages[i].note = v))} />
+                    </div>
+                    <div className="adm-span">
+                      <p className="adm-item-k">Numbers (optional)</p>
+                      {p.stats.map((st, k) => (
+                        <div className="adm-media" key={k}>
+                          <input value={st.value} placeholder="6k" onChange={(ev) => edit((x) => void (x.social.pages[i].stats[k].value = ev.target.value))} />
+                          <input value={st.label} placeholder="followers gained" onChange={(ev) => edit((x) => void (x.social.pages[i].stats[k].label = ev.target.value))} />
+                          <button type="button" className="adm-btn" onClick={() => edit((x) => void x.social.pages[i].stats.splice(k, 1))}>
+                            Remove
+                          </button>
+                        </div>
+                      ))}
+                      <button type="button" className="adm-btn is-add" onClick={() => edit((x) => void x.social.pages[i].stats.push({ value: "", label: "" }))}>
+                        + Add a number
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <button
+                className="adm-btn is-add"
+                onClick={() => edit((x) => void x.social.pages.push({ name: "", role: "", period: "", note: "", link: "", stats: [] } satisfies SocialPage))}
+              >
+                + Add page
+              </button>
+            </section>
+          )}
+
+          {/* ---------------- VOICES ---------------- */}
+          {section === "voices" && (
+            <section>
+              <h2>Kind words</h2>
+              <p className="adm-lead">Short quotes from a club lead, faculty member or client. Ask permission first. The section appears once there is at least one.</p>
+              {c.voices.map((v, i) => (
+                <div className="adm-item" key={i}>
+                  <RowTools
+                    i={i}
+                    n={c.voices.length}
+                    move={(d) => edit((x) => move(x.voices, i, d))}
+                    remove={() => edit((x) => void x.voices.splice(i, 1))}
+                  />
+                  <div className="adm-grid">
+                    <div className="adm-span">
+                      <Field label="Quote" area value={v.quote} onChange={(val) => edit((x) => void (x.voices[i].quote = val))} />
+                    </div>
+                    <Field label="Name" value={v.name} onChange={(val) => edit((x) => void (x.voices[i].name = val))} />
+                    <Field label="Role / organisation" value={v.role} onChange={(val) => edit((x) => void (x.voices[i].role = val))} placeholder="Faculty coordinator, ACM" />
+                  </div>
+                </div>
+              ))}
+              <button className="adm-btn is-add" onClick={() => edit((x) => void x.voices.push({ quote: "", name: "", role: "" } satisfies Voice))}>
+                + Add quote
+              </button>
+            </section>
+          )}
+
           {/* ---------------- NOW ---------------- */}
           {section === "now" && (
             <section>
               <h2>Current positions</h2>
-              <p className="adm-lead">Shown one by one in “What I’m doing right now”. Add, remove or reorder freely.</p>
+              <p className="adm-lead">Shown one by one in “What I’m doing right now”. Add one measurable “Result” per role (followers, reach, posts per week), only numbers that are true.</p>
               {c.nowRoles.map((r, i) => (
                 <div className="adm-item" key={i}>
                   <RowTools
@@ -364,6 +610,9 @@ export function AdminApp({ initial, blob }: { initial: SiteContent; blob: boolea
                   <div className="adm-grid">
                     <Field label="Organisation" value={r.org} onChange={(v) => edit((x) => void (x.nowRoles[i].org = v))} placeholder="ACM" />
                     <Field label="Role" value={r.role} onChange={(v) => edit((x) => void (x.nowRoles[i].role = v))} placeholder="Social Media Lead" />
+                    <div className="adm-span">
+                      <Field label="Result (optional)" value={r.result ?? ""} onChange={(v) => edit((x) => void (x.nowRoles[i].result = v))} placeholder="Grew the page from 2k to 6k followers in 3 months" />
+                    </div>
                     <Colors value={r.grade} onChange={(v) => edit((x) => void (x.nowRoles[i].grade = v))} />
                   </div>
                 </div>
@@ -380,8 +629,7 @@ export function AdminApp({ initial, blob }: { initial: SiteContent; blob: boolea
             <section>
               <h2>Edits / Work</h2>
               <p className="adm-lead">
-                Order here = order on the site (numbers are automatic). “Video” plays as a muted loop preview, so use a direct .mp4/.webm
-                link or upload one. “Watch Edit link” is where the button goes (e.g. the Instagram reel).
+                Order here = order on the site (numbers are automatic). “Video” is the full edit: a short part of it loops as the preview, and visitors can press “Watch Edit” to play the whole thing on the site (use a direct .mp4/.webm link or upload one). “Watch Edit link” is where the button goes (e.g. the Instagram reel).
               </p>
               {c.edits.map((e, i) => (
                 <div className="adm-item" key={e.slug}>
@@ -398,22 +646,27 @@ export function AdminApp({ initial, blob }: { initial: SiteContent; blob: boolea
                     <div className="adm-span">
                       <Field label="Description" area value={e.description} onChange={(v) => edit((x) => void (x.edits[i].description = v))} />
                     </div>
+                    <Field label="My role (optional)" value={e.role ?? ""} onChange={(v) => edit((x) => void (x.edits[i].role = v))} placeholder="Edited, colour graded, sound design" />
+                    <Field label="Result (optional)" value={e.result ?? ""} onChange={(v) => edit((x) => void (x.edits[i].result = v))} placeholder="12k views · posted within 48 h of the shoot" />
                     <Tags label="Tools" value={e.tools} onChange={(v) => edit((x) => void (x.edits[i].tools = v))} />
                     <Field label="Watch Edit link" value={e.link} onChange={(v) => edit((x) => void (x.edits[i].link = v))} placeholder="https://www.instagram.com/reel/…" />
                     <div className="adm-span">
                       <MediaField
-                        label="Video (preview loop)"
+                        label="Video (full edit)"
+                        drive
                         value={e.video ?? ""}
                         blob={blob}
                         accept="video/mp4,video/webm"
                         onChange={(v) => edit((x) => void (x.edits[i].video = v))}
-                        hint="Short, muted loop works best: 6–12 s, 1280×720, under ~10 MB."
+                        hint="Export 1080p or 720p H.264 .mp4 (≈ 4–8 Mbps, “fast start”). Only loaded when a visitor presses play, so the site stays fast. Videos over 100 MB are compressed automatically in your browser before upload (can take several minutes). Max 200 MB after that."
                       />
-                      {e.video ? (
+                      {e.video && !embedId(e.video) ? (
                         <ClipPicker
                           src={e.video}
                           start={e.clipStart}
                           end={e.clipEnd}
+                          blob={blob}
+                          onThumb={(url) => edit((x) => void (x.edits[i].poster = url))}
                           onChange={(s, en) =>
                             edit((x) => {
                               x.edits[i].clipStart = s;
@@ -603,6 +856,51 @@ export function AdminApp({ initial, blob }: { initial: SiteContent; blob: boolea
                   On: film-leader countdown, edit suite, then the site flies in. Off: the site appears straight away. Press Save to apply.
                 </p>
               </div>
+              <h3>Which view opens first</h3>
+              <div className="adm-item">
+                <label className="adm-field">
+                  <span>Default view (when the link has no ?for=…)</span>
+                  <select value={c.settings.defaultTrack} onChange={(ev) => edit((x) => void (x.settings.defaultTrack = ev.target.value as "video" | "overall"))}>
+                    {TRACKS.map((t) => (
+                      <option key={t} value={t}>
+                        {trackLabels[t].label}
+                      </option>
+                    ))}
+                  </select>
+                  <small>
+                    Share <code>yoursite.com/?for=video</code> with video / social media hirers and <code>yoursite.com/?for=overall</code> with everyone else.
+                  </small>
+                </label>
+              </div>
+              <h3>Show / hide sections, for each view</h3>
+              <p className="adm-lead">
+                Tick where each section appears. Sections that need content (showreel, how I made this, kind words) stay hidden until you add some. Press Save to apply.
+              </p>
+              <div className="adm-item adm-matrix">
+                <div className="adm-matrix-head">
+                  <span />
+                  {TRACKS.map((t) => (
+                    <b key={t}>{trackLabels[t].label}</b>
+                  ))}
+                </div>
+                {SECTION_KEYS.map((k) => (
+                  <div className="adm-matrix-row" key={k}>
+                    <span>
+                      {sectionLabels[k].label} <small className="adm-note">{sectionLabels[k].hint}</small>
+                    </span>
+                    {TRACKS.map((t) => (
+                      <label key={t} className="adm-matrix-cell">
+                        <input
+                          type="checkbox"
+                          checked={c.settings.sections[t][k]}
+                          aria-label={`${sectionLabels[k].label} in ${trackLabels[t].label}`}
+                          onChange={(ev) => edit((x) => void (x.settings.sections[t][k] = ev.target.checked))}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                ))}
+              </div>
             </section>
           )}
 
@@ -614,8 +912,28 @@ export function AdminApp({ initial, blob }: { initial: SiteContent; blob: boolea
                 <div className="adm-grid">
                   <Field label="First name (big)" value={c.profile.first} onChange={(v) => edit((x) => void (x.profile.first = v))} />
                   <Field label="Last name (big)" value={c.profile.last} onChange={(v) => edit((x) => void (x.profile.last = v))} />
-                  <Field label="Title under name" value={c.profile.role} onChange={(v) => edit((x) => void (x.profile.role = v))} />
+                  <Field label="Title under name (Overall view)" value={c.profile.role} onChange={(v) => edit((x) => void (x.profile.role = v))} />
                   <Field label="City" value={c.profile.location} onChange={(v) => edit((x) => void (x.profile.location = v))} />
+                  <Field label="Title: Video & Social view" value={c.profile.roleVideo} onChange={(v) => edit((x) => void (x.profile.roleVideo = v))} placeholder="Short-form video editor · Social media for student orgs" />
+                  <Field label="Availability: Video & Social view" value={c.profile.availabilityVideo} onChange={(v) => edit((x) => void (x.profile.availabilityVideo = v))} placeholder="Open to video editing & social media internships" />
+                  <div className="adm-span">
+                    <Field
+                      label="Availability line, Overall view (empty hides it)"
+                      value={c.profile.availability}
+                      onChange={(v) => edit((x) => void (x.profile.availability = v))}
+                      placeholder="Open to video editing & social media internships · available from June"
+                    />
+                  </div>
+                  <div className="adm-span">
+                    <MediaField
+                      label="Your photo (About section)"
+                      value={c.profile.portrait}
+                      blob={blob}
+                      accept="image/jpeg,image/png,image/webp,image/avif"
+                      onChange={(v) => edit((x) => void (x.profile.portrait = v))}
+                      hint="A clear face shot, square-ish. Empty = initials “VS”."
+                    />
+                  </div>
                 </div>
               </div>
               <div className="adm-item">
@@ -732,7 +1050,7 @@ export function AdminApp({ initial, blob }: { initial: SiteContent; blob: boolea
               <div className="adm-item">
                 <div className="adm-grid">
                   <Field label="Work tagline" value={c.work.tagline} onChange={(v) => edit((x) => void (x.work.tagline = v))} />
-                  <Field label="“View all” link (Drive etc.)" value={c.work.viewAll} onChange={(v) => edit((x) => void (x.work.viewAll = v))} />
+                  <Field label="“View all” link (YouTube playlist, Drive…). Empty hides the card." value={c.work.viewAll} onChange={(v) => edit((x) => void (x.work.viewAll = v))} />
                 </div>
               </div>
               <h3>Tools log (terminal easter egg)</h3>
@@ -756,6 +1074,12 @@ export function AdminApp({ initial, blob }: { initial: SiteContent; blob: boolea
             </section>
           )}
         </main>
+      </div>
+      {/* phones: its own bar at the bottom, outside the header, so nothing can pin it on top of other buttons */}
+      <div className="adm-savebar">
+        <button className="adm-btn is-primary" onClick={save} disabled={saving || !dirty}>
+          {saving ? "Saving…" : dirty ? "Save & publish" : "All changes saved"}
+        </button>
       </div>
     </div>
   );
